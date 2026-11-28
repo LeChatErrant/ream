@@ -2889,7 +2889,7 @@ button.st-cal__day { cursor: pointer; -webkit-tap-highlight-color: transparent; 
   border-radius: 11px;
   border: 1px solid var(--border-strong);
   background: var(--surface-alt);
-  color: var(--text-body);
+  color: #dde1e7; /* bright: each name is a sample of its face */
   font-size: 17px;
   white-space: nowrap;
   overflow: hidden;
@@ -2898,6 +2898,7 @@ button.st-cal__day { cursor: pointer; -webkit-tap-highlight-color: transparent; 
   transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
 .set-font.is-on { background: var(--row-current); border-color: var(--set-accent); color: var(--text-primary); }
+.set-font__note { margin-left: 8px; font: 400 12.5px var(--font-ui); color: var(--text-muted); }
 
 /* Segmented controls and the size stepper share one look. */
 .set-seg,
@@ -2986,11 +2987,23 @@ button.st-cal__day { cursor: pointer; -webkit-tap-highlight-color: transparent; 
   border-radius: 10px;
   border: 0;
   background: transparent;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
   color: var(--text-secondary);
   font: 500 14px var(--font-ui);
   cursor: pointer;
 }
+.set-reset__mark { flex: none; display: block; }
+.set-reset__short { display: none; }
+@media (max-width: 359px) {
+  /* A small phone: the title stays centred. */
+  .set-reset__long { display: none; }
+  .set-reset__short { display: inline; }
+}
 .set-reset:disabled { color: var(--text-dim); cursor: default; }
+.set-reset:disabled .set-reset__mark { opacity: 0.45; }
 @media (hover: hover) {
   .set-reset:not(:disabled):hover { color: var(--text-primary); background: var(--surface); }
 }

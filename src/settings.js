@@ -30,6 +30,7 @@ import {
 } from "./lib/reader-prefs.js";
 import { PDF_CHAPTERS_VERSION } from "./lib/pdf.js";
 import { makeSamplePdf } from "./lib/sample-pdf.js";
+import { markSvg, MARK_W, MARK_H } from "./lib/ream-mark.js";
 import { READER_THEME_CSS, readerPrefs, pdfThemed, pdfColors, pdfView, restyleReader } from "./readerprefs.js";
 
 const THEME_LABEL = { dark: "Dark", sepia: "Sepia", light: "Light", black: "Black" };
@@ -325,12 +326,24 @@ function loadFaces() {
   document.head.append(h("style", { id: "ream-reader-faces" }, faces.join("\n")));
 }
 
-// The bar's Reset: dimmed while everything is Ream's own; Undo right after.
+// The face "System" stands for here, named under it (a sans in the UI's own
+// face otherwise reads as a label, not a typeface). Null when unknown.
+const SYSTEM_FACE = (() => {
+  const ua = navigator.userAgent;
+  if (/iPhone|iPad|iPod|Macintosh/.test(ua)) return "San Francisco";
+  if (/Android|CrOS/.test(ua)) return "Roboto";
+  if (/Windows/.test(ua)) return "Segoe UI";
+  return null;
+})();
+
+// The bar's "Ream defaults", with the Ream mark: dimmed while everything is
+// already Ream's own; Undo right after a reset.
+const MARK_ICON = `<svg class="set-reset__mark" viewBox="0 0 ${MARK_W} ${MARK_H}" width="17" height="16" aria-hidden="true">${markSvg()}</svg>`;
 function paintReset() {
   const u = !!undo;
-  resetBtn.textContent = u ? "Undo" : "Reset";
-  resetBtn.setAttribute("aria-label", u ? "Undo the reset" : "Reset to Ream’s defaults");
-  resetBtn.title = u ? "Bring back the settings you had" : "Back to Ream’s own look";
+  resetBtn.innerHTML = u ? "Undo" : `${MARK_ICON}<span class="set-reset__long">Ream defaults</span><span class="set-reset__short">Defaults</span>`;
+  resetBtn.setAttribute("aria-label", u ? "Undo the reset" : "Reset to Ream defaults");
+  resetBtn.title = u ? "Bring back the settings you had" : "Reset everything to Ream’s own look";
   resetBtn.disabled = !u && allDefault();
   resetBtn.onclick = u ? undoReset : reset;
 }
@@ -395,7 +408,8 @@ function bookSections() {
             Object.entries(FONTS).map(([k, f]) =>
               option(
                 { class: "set-font", key: `font:${k}`, on: p.font === k, label: f.label, disabled: own, pick: () => setPrefs({ font: k }) },
-                h("span", { style: `font-family:${f.stack}` }, f.label)
+                h("span", { style: `font-family:${f.stack}` }, f.label),
+                k === "system" && SYSTEM_FACE ? h("span", { class: "set-font__note" }, SYSTEM_FACE) : null
               )
             )
           )

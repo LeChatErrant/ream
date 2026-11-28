@@ -32,7 +32,7 @@ test.describe("settings", () => {
     await expect(preview(page).locator("h2")).toHaveText("Chapter 1");
     expect(await bodyStyle(preview(page), "fontSize")).toBe(`${await baseSize(page)}px`);
     expect(await bodyStyle(preview(page), "backgroundColor")).toBe("rgb(31, 33, 41)");
-    await expect(page.locator(".set-reset")).toHaveText("Reset");
+    await expect(page.locator(".set-reset")).toHaveAccessibleName("Reset to Ream defaults");
     await expect(page.locator(".set-reset")).toBeDisabled();
     await page.goBack();
     await expect(page.locator("#app")).toHaveAttribute("data-route", "library");
