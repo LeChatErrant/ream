@@ -32,7 +32,7 @@ import { go, openInfo, openSeries } from "./router.js";
 import { addVolumeToSeries, chaptersWithSpine } from "./import.js";
 import { dbPut } from "./db.js";
 import { PDF_CHAPTERS_VERSION, remapPdfProgress } from "./lib/pdf.js";
-import { scrollReaderMark } from "./brand.js";
+import { scrollReaderMark, readerChapterDone } from "./brand.js";
 import {
   proofChapter, proofState, onProofChange, setProofEnabled, openCorrections, openBookCorrections,
   importProofreading, exportProofreading, removePackage, openProofPanel, PROOF_ICON, pickAndImport, canPickFiles,
@@ -311,7 +311,10 @@ function saveReadingLocation(location) {
         done,
       };
       // Chapter skipping: finishing a chapter completes every earlier one too.
-      if (done && !base.done) markEarlierDone(lib, href, chapters);
+      if (done && !base.done) {
+        markEarlierDone(lib, href, chapters);
+        readerChapterDone();
+      }
     }
   }
 
@@ -1166,7 +1169,7 @@ function paintChapterProgress() {
   const max = c.scrollHeight - c.clientHeight;
   const pct = max > 0 ? Math.min(100, Math.max(0, (c.scrollTop / max) * 100)) : 100;
   el.topbar.style.setProperty("--chapter-pct", pct.toFixed(2) + "%");
-  scrollReaderMark(c.scrollTop);
+  scrollReaderMark(c.scrollTop, currentBook?.id ?? null, baseHref(currentHref));
   chromeScrolled(c);
   // Every scroll (and every chapter landing) is reading: keep the screen on,
   // and keep the stats clock running.
