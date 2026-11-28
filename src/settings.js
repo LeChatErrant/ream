@@ -211,8 +211,9 @@ export function renderSettings() {
           h(
             "div",
             { class: "set-preview__page" },
-            pdfHost,
-            h("span", { class: "set-preview__tag", "aria-hidden": "true" }, "Preview")
+            // No "Preview" tag here: trimmed pages run to the card's edge, so
+            // it would sit on the text — and the page gap already says "pages".
+            pdfHost
           )
         ),
         list
