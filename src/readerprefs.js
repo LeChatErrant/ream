@@ -1,111 +1,134 @@
 // =========================================================================
-// Reader settings (EPUBs): an "Aa" button in the reader's top bar opens a
-// small panel — text size, line spacing, dark / light. One set of settings
-// for every book, kept with the other UI prefs (ui.readerPrefs). The CSS
-// itself is built by src/lib/reader-prefs.js; this module injects it into
-// each chapter, recolours the reader's bars for the light page, and keeps
-// your place in the text while the size or spacing changes under you.
+// Reading settings, applied. One set of settings for every book, kept with
+// the other UI prefs (ui.readerPrefs; the PDF page colours in ui.pdfPages and
+// the keep-awake time in ui.keepAwake) and edited on the Settings screen
+// (src/settings.js) — nothing inside the reader. The CSS itself is built by
+// src/lib/reader-prefs.js; this module:
+//
+//   • injects the reading theme and the settings' overrides into each chapter
+//     document (EPUBs; a PDF only takes the page colours),
+//   • recolours the reader's chrome (bars, background, the Ream mark) for the
+//     chosen page while reading — every other screen stays dark,
+//   • supplies the layout key saved reading spots are measured in, and
+//   • keeps your place in the text when the layout changes under you.
 //
 // ROLLBACK: READER_SETTINGS = false in src/lib/reader-prefs.js hides the
-// button and ignores any stored setting — the reader is exactly as before.
+// Settings button and ignores every stored setting — the reader is exactly as
+// before.
 // =========================================================================
-import { h, el } from "./dom.js";
-import { ui, saveUi } from "./state.js";
-import { armOverlay, closeOverlay } from "./router.js";
-import {
-  READER_SETTINGS,
-  DEFAULTS,
-  SIZES,
-  SPACINGS,
-  LIGHT,
-  normalizePrefs,
-  isDefault,
-  stepSize,
-  prefsCss,
-} from "./lib/reader-prefs.js";
+import readerThemeCss from "./reader-theme.css?raw";
+import { ui } from "./state.js";
+import { READER_SETTINGS, DEFAULTS, PALETTES, normalizePrefs, prefsCss, themeCss, layoutKey, pdfPageColors } from "./lib/reader-prefs.js";
 
+const THEME_ID = "webnovel-theme";
 const STYLE_ID = "ream-reader-prefs";
-const DARK_PAGE = "#1f2129";
 
-const prefs = () => (READER_SETTINGS ? normalizePrefs(ui.readerPrefs) : { ...DEFAULTS });
+// The theme CSS references fonts as `url("/fonts/...")`. That string is
+// injected into the epub iframe, whose base URL is the book's internal document
+// — so a relative or root-absolute path won't resolve to our site (root-
+// absolute also drops the GitHub Pages project subpath). Rewrite `/fonts/` to a
+// fully-qualified URL derived from this module's own location (`../fonts/`
+// relative to /assets/*.js in prod, /fonts/ in dev), which is stable across SPA
+// route changes. The SW precaches the woff2, so this works offline too.
+const READER_FONT_DIR = new URL("../fonts/", import.meta.url).href;
+export const READER_THEME_CSS = readerThemeCss.replaceAll('url("/fonts/', `url("${READER_FONT_DIR}`);
 
-let host = null; // { getContainer, getContents, savePosition }
-let btn = null;
-let panel = null;
+/** The reading settings in force (the defaults while the feature is off). */
+export const readerPrefs = () => (READER_SETTINGS ? normalizePrefs(ui.readerPrefs) : { ...DEFAULTS });
+/** PDFs: pages redrawn in the theme's colours ("dark pages") rather than as printed. */
+export const pdfThemed = () => ui.pdfPages === "dark";
+
+let host = null; // { getContainer, getContents, savePosition, getLang }
 let isPdf = false;
 
-// Content hook: the overrides go in after the reading theme (and after the
-// rendition's critical-background rule), so they win. Nothing is added for
-// the defaults or for a PDF (its pages have their own "Dark pages" switch).
+// The page the reader shows: the theme's, except a PDF printed as is, which
+// keeps the dark surround it always had.
+const shownTheme = () => (isPdf && !pdfThemed() ? "dark" : readerPrefs().theme);
+
+/** The colours to draw a PDF's pages in, or null for as printed. */
+export const pdfColors = () => (pdfThemed() ? pdfPageColors(readerPrefs().theme) : null);
+
+// Content hook: the reading theme, inline, so the text paints already styled
+// (no flash, no fetch, works offline). "Keep the book's own formatting" leaves
+// out the theme's typeface / alignment / spacing rules.
+export function injectReaderTheme(contents) {
+  const doc = contents?.document;
+  if (!doc) return;
+  writeStyle(doc, THEME_ID, themeCss(READER_THEME_CSS, isPdf ? DEFAULTS : readerPrefs()));
+}
+
+// Content hook: the settings' overrides go in after the reading theme (and
+// after the rendition's critical-background rule), so they win. Nothing is
+// added for the defaults; a PDF's end-of-chapter document only takes the
+// page colours, and only when its pages are drawn in them.
 export function injectReaderPrefs(contents) {
   const doc = contents?.document;
-  if (!doc || isPdf) return;
-  writeStyle(doc, prefsCss(prefs()));
+  if (!doc) return;
+  const p = readerPrefs();
+  if (isPdf) return writeStyle(doc, STYLE_ID, pdfThemed() ? prefsCss(p, { colorsOnly: true }) : "");
+  // Hyphenation needs to know the language; a chapter that doesn't say gets
+  // the book's (an attribute on <html> — the text, and so every saved spot,
+  // is untouched).
+  const root = doc.documentElement;
+  if (p.hyphenate && root && !root.getAttribute("lang") && !root.getAttribute("xml:lang")) {
+    root.setAttribute("lang", host?.getLang?.() || "en");
+  }
+  writeStyle(doc, STYLE_ID, prefsCss(p));
 }
-function writeStyle(doc, css) {
-  let s = doc.getElementById(STYLE_ID);
+
+function writeStyle(doc, id, css) {
+  let s = doc.getElementById(id);
   if (!css) return s?.remove();
+  if (s?.textContent === css) return;
   if (!s) {
     s = doc.createElement("style");
-    s.id = STYLE_ID;
+    s.id = id;
   }
   s.textContent = css;
-  // (Re-)append so it is always last in <head>, after the theme.
-  (doc.head || doc.documentElement).appendChild(s);
+  // The theme goes first in <head>'s run of our styles; the overrides are
+  // (re-)appended so they are always last, after it.
+  const head = doc.head || doc.documentElement;
+  if (id === STYLE_ID || !s.isConnected) head.appendChild(s);
+  if (id === THEME_ID) {
+    const over = doc.getElementById(STYLE_ID);
+    if (over) head.appendChild(over);
+  }
 }
 
 // Saved reading spots pair a CFI with a pixel offset, and the offset only
-// means something in the layout it was measured in: "" for the defaults (so
-// every spot saved before these settings existed still matches), else the
-// settings themselves. reader.js stores it with each spot and only restores
-// the pixel offset when it matches (otherwise the CFI alone places you).
+// means something in the layout it was measured in (lib layoutKey: "" for the
+// default layout, so every spot saved before these settings existed still
+// matches). reader.js stores it with each spot and only restores the pixel
+// offset when it matches (otherwise the CFI alone places you).
 export function readerLayoutKey() {
-  const p = prefs();
-  return isDefault(p) || isPdf ? "" : `${p.size}|${p.spacing}|${p.theme}`;
+  return isPdf ? "" : layoutKey(readerPrefs());
 }
 
 // The background epub.js paints before the chapter's own styles land.
-export const readerPageColor = () => (prefs().theme === "light" && !isPdf ? LIGHT.page : DARK_PAGE);
+export const readerPageColor = () => PALETTES[shownTheme()].page;
 
 // Called each time a book opens in the reader.
 export function mountReaderPrefs(opts, { pdf }) {
   host = opts;
   isPdf = !!pdf;
-  if (READER_SETTINGS && !btn) {
-    btn = h(
-      "button",
-      {
-        class: "icon-btn rprefs-btn",
-        type: "button",
-        "aria-label": "Text and theme",
-        title: "Text and theme",
-        "aria-haspopup": "dialog",
-        onclick: openPanel,
-      },
-      // A small and a large A, drawn (not typed) so it sits on the bar's
-      // centre line like the other icons, whatever fonts are loaded.
-      h("span", {
-        class: "rprefs-btn__icon",
-        "aria-hidden": "true",
-        html: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 19l4-10 4 10M4.1 15.2h4.8"/><path d="M11.5 19l5-14 5 14M13.4 13.8h6.2"/></svg>',
-      })
-    );
-    el.btnPrev.before(btn);
-  }
-  if (btn) btn.hidden = isPdf;
   applyChrome();
 }
 
 // Leaving the reader: the rest of the app keeps its own colours.
 export function unmountReaderPrefs() {
-  document.getElementById("app").classList.remove("reader-light");
+  host = null;
+  delete document.getElementById("app").dataset.readerTheme;
   setThemeColor(null);
 }
 
+// The reader's bars, background and menu mark follow the page (style.css,
+// #app[data-reader-theme]); the dark page is the app's own look.
 function applyChrome() {
-  const light = prefs().theme === "light" && !isPdf;
-  document.getElementById("app").classList.toggle("reader-light", light);
-  setThemeColor(light ? LIGHT.page : null);
+  const t = shownTheme();
+  const app = document.getElementById("app");
+  if (t === "dark") delete app.dataset.readerTheme;
+  else app.dataset.readerTheme = t;
+  setThemeColor(t === "dark" ? null : PALETTES[t].page);
 }
 
 // The phone's status bar / browser UI colour follows the page while reading.
@@ -117,21 +140,23 @@ function setThemeColor(color) {
   meta.content = color || themeColorWas;
 }
 
-function update(change) {
-  const before = prefs();
-  const next = normalizePrefs({ ...before, ...change });
-  ui.readerPrefs = isDefault(next) ? undefined : next;
-  saveUi();
-  // Every change reflows the text (the light page also sets a heavier
-  // weight, which re-wraps lines), so each one keeps your place.
-  keepPlace(
-    () => {
-      for (const c of host?.getContents?.() || []) injectReaderPrefs(c);
-    },
-    () => host?.savePosition?.()
-  );
+/**
+ * Re-apply the settings to the book that is open (after a change — the PDF
+ * page colours from the drawer, say): restyle every chapter on screen,
+ * keeping your place, and recolour the chrome. A no-op with no book open.
+ */
+export function restyleReader() {
+  if (!host) return;
+  const restyle = () => {
+    for (const c of host?.getContents?.() || []) {
+      injectReaderTheme(c);
+      injectReaderPrefs(c);
+    }
+  };
+  // A PDF's pages don't reflow (only its end card recolours).
+  if (isPdf) restyle();
+  else keepPlace(restyle, () => host?.savePosition?.());
   applyChrome();
-  renderPanel();
 }
 
 // ---- Keeping your place -------------------------------------------------
@@ -188,127 +213,4 @@ function keepPlace(restyle, settled) {
     settled();
   };
   requestAnimationFrame(pin);
-}
-
-// ---- The panel ----------------------------------------------------------
-function openPanel() {
-  if (!panel) {
-    panel = h("div", { class: "rprefs", hidden: true });
-    panel.append(
-      h("div", { class: "rprefs__catch", onclick: () => closeOverlay() }),
-      h("div", { class: "rprefs__card", role: "dialog", "aria-label": "Text and theme" })
-    );
-    document.getElementById("app").append(panel);
-  }
-  renderPanel();
-  panel.hidden = false;
-  // Escape and Back close it like any overlay (main.js / router.js).
-  btn?.setAttribute("aria-expanded", "true");
-  armOverlay(() => {
-    panel.hidden = true;
-    btn?.setAttribute("aria-expanded", "false");
-  });
-}
-
-const SPACING_LABEL = { compact: "Compact", normal: "Normal", relaxed: "Relaxed" };
-// Three lines drawn at each spacing's gap.
-const spacingIcon = (gap) => {
-  const y0 = 12 - gap;
-  const lines = [y0, 12, 12 + gap].map((y) => `<path d="M5 ${y}h14" />`).join("");
-  return `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">${lines}</svg>`;
-};
-const SPACING_GAP = { compact: 4, normal: 5.5, relaxed: 7 };
-
-function renderPanel() {
-  const card = panel?.querySelector(".rprefs__card");
-  if (!card) return;
-  const p = prefs();
-  const seg = (items, current, pick) =>
-    h(
-      "div",
-      { class: "rprefs__seg", role: "radiogroup" },
-      items.map(([value, content, label]) =>
-        h(
-          "button",
-          {
-            class: "rprefs__opt" + (value === current ? " is-on" : ""),
-            type: "button",
-            role: "radio",
-            "aria-checked": String(value === current),
-            "aria-label": label,
-            title: label,
-            onclick: () => value !== current && pick(value),
-          },
-          content
-        )
-      )
-    );
-
-  card.replaceChildren(
-    h(
-      "div",
-      { class: "rprefs__row" },
-      h("span", { class: "rprefs__label" }, "Text size"),
-      h(
-        "div",
-        { class: "rprefs__size" },
-        h(
-          "button",
-          {
-            class: "rprefs__step",
-            type: "button",
-            "aria-label": "Smaller text",
-            disabled: p.size === SIZES[0],
-            onclick: () => update({ size: stepSize(p.size, -1) }),
-          },
-          h("span", { class: "rprefs__a rprefs__a--sm" }, "A")
-        ),
-        h("span", { class: "rprefs__val", "aria-live": "polite" }, `${p.size} %`),
-        h(
-          "button",
-          {
-            class: "rprefs__step",
-            type: "button",
-            "aria-label": "Larger text",
-            disabled: p.size === SIZES.at(-1),
-            onclick: () => update({ size: stepSize(p.size, 1) }),
-          },
-          h("span", { class: "rprefs__a rprefs__a--lg" }, "A")
-        )
-      )
-    ),
-    h(
-      "div",
-      { class: "rprefs__row" },
-      h("span", { class: "rprefs__label" }, "Line spacing"),
-      seg(
-        Object.keys(SPACINGS).map((k) => [k, h("span", { html: spacingIcon(SPACING_GAP[k]), "aria-hidden": "true" }), SPACING_LABEL[k]]),
-        p.spacing,
-        (spacing) => update({ spacing })
-      )
-    ),
-    h(
-      "div",
-      { class: "rprefs__row" },
-      h("span", { class: "rprefs__label" }, "Theme"),
-      seg(
-        [
-          ["dark", [h("span", { class: "rprefs__swatch rprefs__swatch--dark" }), "Dark"], "Dark"],
-          ["light", [h("span", { class: "rprefs__swatch rprefs__swatch--light" }), "Light"], "Light"],
-        ],
-        p.theme,
-        (theme) => update({ theme })
-      )
-    ),
-    h(
-      "button",
-      {
-        class: "rprefs__reset",
-        type: "button",
-        hidden: isDefault(p),
-        onclick: () => update({ ...DEFAULTS }),
-      },
-      "Reset to default"
-    )
-  );
 }

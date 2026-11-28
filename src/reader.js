@@ -13,8 +13,10 @@ import { whenOpen } from "./epub.js";
 // chapter iframe, fetched afresh on each chapter change -- a visible flash of
 // unstyled (dark-on-dark) text online, and permanently dark text offline
 // (that in-iframe request never hit the service-worker precache).
-import readerThemeCss from "./reader-theme.css?raw";
-import { injectReaderPrefs, mountReaderPrefs, unmountReaderPrefs, readerPageColor, readerLayoutKey } from "./readerprefs.js";
+import {
+  injectReaderTheme, injectReaderPrefs, mountReaderPrefs, unmountReaderPrefs, restyleReader,
+  readerPageColor, readerLayoutKey, pdfColors,
+} from "./readerprefs.js";
 import { el, h, svg, ICON, coverUrlFor, DESK, WIDE } from "./dom.js";
 import {
   progressMap, ui, bookById, seriesById, saveUi, putProgress, stashPendingProgress,
@@ -161,7 +163,7 @@ function readerContentDoc() {
 }
 
 // A saved pixel offset is only exact in the text layout it was measured in
-// (size / spacing / theme, src/readerprefs.js); after a change the CFI alone
+// (typeface, size, spacing… — src/readerprefs.js); after a change the CFI alone
 // places you. Spots saved before those settings existed have no `layout` and
 // match the defaults.
 const sameLayout = (st) => (st?.layout || "") === readerLayoutKey();
@@ -445,7 +447,7 @@ export async function renderReader(lib, startHref = null, atHref = null) {
     }
     book = opened;
     if (opened.rechaptered) await keepNewPdfChapters(lib, opened);
-    rendition = book.renderTo("viewer", { zoom: lib.pdfZoom || 1, dark: ui.pdfPages === "dark" });
+    rendition = book.renderTo("viewer", { zoom: lib.pdfZoom || 1, colors: pdfColors() });
     // A pinch (or Ctrl/⌘ + scroll) sets the zoom; it's kept per book.
     rendition.on("zoomed", (z) => {
       lib.pdfZoom = z;
@@ -468,20 +470,21 @@ export async function renderReader(lib, startHref = null, atHref = null) {
       if (book === opening) showReaderError(err);
     });
   }
-  // Text size / spacing / light theme (EPUBs; src/readerprefs.js). Mounted
-  // before the first chapter renders so its content hook knows the format.
+  // The reading settings (src/readerprefs.js). Mounted before the first
+  // chapter renders so its content hooks know the format.
   mountReaderPrefs(
     {
       getContainer: () => rendition?.manager?.container,
       getContents: () => rendition?.getContents?.() || [],
       savePosition: flushReadingPosition,
+      getLang: () => book?.packaging?.metadata?.language || "",
     },
     { pdf: isPdf }
   );
   // Critical page background as a rules theme so it's applied the instant the
   // view is created; the full reading theme is injected inline per chapter by
-  // injectReaderTheme (content hook, before the view is shown) so there is no
-  // per-chapter fetch — no flash, and it works fully offline.
+  // injectReaderTheme (content hook, before the view is shown, readerprefs.js)
+  // so there is no per-chapter fetch — no flash, and it works fully offline.
   rendition.themes.default({ "html, body": { background: `${readerPageColor()} !important` } });
   rendition.hooks.content.register(injectReaderTheme);
   // The reader's own settings override the theme, so they go in right after it.
@@ -904,35 +907,6 @@ function updateChapterTitle(href) {
   paintSoulSeaButton();
 }
 
-// End-of-chapter navigation, injected into each chapter document. At the end
-// of a volume that has a next volume in the library, this becomes the
-// "ask me at the boundary" card rather than a silent jump.
-// Inject the reading theme as an inline <style> into each chapter document.
-// Runs on the content hook, which fires after the chapter is written but before
-// the view is displayed/shown, so the text paints already styled (no flash) and
-// with no network dependency (works offline).
-// The theme CSS references fonts as `url("/fonts/...")`. That string is injected
-// into the epub iframe, whose base URL is the book's internal document — so a
-// relative or root-absolute path won't resolve to our site (root-absolute also
-// drops the GitHub Pages project subpath). Rewrite `/fonts/` to a fully-
-// qualified URL derived from this module's own location (`../fonts/` relative to
-// /assets/*.js in prod, /fonts/ in dev), which is stable across SPA route
-// changes. The SW precaches the woff2, so this works offline too. Computed once.
-const READER_FONT_DIR = new URL("../fonts/", import.meta.url).href;
-const RESOLVED_READER_THEME_CSS = readerThemeCss.replaceAll(
-  'url("/fonts/',
-  `url("${READER_FONT_DIR}`
-);
-
-function injectReaderTheme(contents) {
-  const doc = contents?.document;
-  if (!doc || doc.getElementById("webnovel-theme")) return;
-  const style = doc.createElement("style");
-  style.id = "webnovel-theme";
-  style.textContent = RESOLVED_READER_THEME_CSS;
-  (doc.head || doc.documentElement).appendChild(style);
-}
-
 // Content hook: paragraphs whose type sizes are conversion noise (see
 // paragraphSizing) are set at one size — the reader's body size, or our
 // heading style for a title the converter left as a <p>. Classes only, so the
@@ -978,6 +952,9 @@ WIDE.addEventListener("change", () => {
   for (const c of rendition?.getContents?.() || []) applyChromeInsets(c.document);
 });
 
+// End-of-chapter navigation, injected into each chapter document. At the end
+// of a volume that has a next volume in the library, this becomes the
+// "ask me at the boundary" card rather than a silent jump.
 function injectChapterNav(contents) {
   const doc = contents.document;
   if (!doc?.body || doc.querySelector(".chapter-end")) return;
@@ -1463,9 +1440,10 @@ function renderProofControls() {
 }
 
 // -------------------------------------------------------------------------
-// PDF page view (PDFs only): a drawer row to redraw the pages in the reader's
-// dark colours instead of as printed (one setting for every PDF). Zoom is a
-// pinch on the page (Ctrl/⌘ + scroll, or + / − / 0, on a computer).
+// PDF page view (PDFs only): a drawer row to redraw the pages in the reading
+// theme's colours instead of as printed — one setting for every PDF, the same
+// one as Settings' "Page colours" (ui.pdfPages). Zoom is a pinch on the page
+// (Ctrl/⌘ + scroll, or + / − / 0, on a computer).
 // -------------------------------------------------------------------------
 let pdfRow = null;
 function mountPdfControls(lib) {
@@ -1489,7 +1467,8 @@ function renderPdfControls() {
         onclick: () => {
           ui.pdfPages = dark ? "original" : "dark";
           saveUi();
-          rendition?.setPageView?.({ dark: !dark });
+          rendition?.setPageView?.({ colors: pdfColors() });
+          restyleReader(); // the end card and the chrome follow the pages
           renderPdfControls();
         },
       },
@@ -1497,7 +1476,7 @@ function renderPdfControls() {
         "span",
         { class: "pdf-row__text" },
         h("span", { class: "pdf-row__label" }, "Dark pages"),
-        h("span", { class: "pdf-row__status" }, dark ? "Redrawn in the reader's colours" : "Off — pages as printed")
+        h("span", { class: "pdf-row__status" }, dark ? "Redrawn in the theme's colours" : "Off — pages as printed")
       ),
       h("span", { class: "proof-switch" + (dark ? " proof-switch--on" : ""), "aria-hidden": "true" })
     )

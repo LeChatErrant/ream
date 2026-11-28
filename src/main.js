@@ -27,6 +27,8 @@
 //   info         info page + editors + volume sheet
 //   chapters     chapters screen + shared chapter-preview component
 //   reader       reading surface, drawer, resume, chapter-nav injection
+//   readerprefs  the reading settings, applied to the reader (theme, chrome)
+//   settings     the Settings screen (from the Library), with a live preview
 //   pwa          install prompt + service-worker update banner
 //   device       persistent-storage request + reading wake lock
 // =========================================================================
@@ -43,7 +45,8 @@ import { toggleDrawer, closeDrawer, goChapter, flushReadingPosition, handleReade
 import { mountReadbar } from "./readbar.js";
 import { importFiles, pickFiles, createBook } from "./import.js";
 import { mountBrandMarks } from "./brand.js";
-import { ensurePersistentStorage } from "./device.js";
+import { ensurePersistentStorage, keepAwake } from "./device.js";
+import { mountSettingsButton } from "./settings.js";
 import { loadStats, endSession } from "./stats.js";
 import { refreshStats } from "./statsview.js";
 import {
@@ -53,6 +56,7 @@ import {
 
 function wireEvents() {
   el.libImport.addEventListener("click", pickFiles);
+  mountSettingsButton();
   el.libSearch.addEventListener("click", () => {
     const showing = !el.libSearchRow.hidden;
     el.libSearchRow.hidden = showing;
@@ -161,6 +165,8 @@ function wireEvents() {
       // Back after a while: the Library's "This week" strip and the stats
       // screens may be showing yesterday.
       repaintStats();
+      // Back to the book: the browser let the wake lock go while hidden.
+      keepAwake();
       return;
     }
     flushReadingPosition();

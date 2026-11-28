@@ -1,18 +1,21 @@
-/* Injected INTO each epub chapter document by the app (see injectReaderTheme
-   in main.js) as an inline <style>, so the text paints already styled with no
-   network flash and works offline.
+/* Injected INTO each epub chapter document by the app (injectReaderTheme in
+   src/readerprefs.js) as an inline <style>, so the text paints already styled
+   with no network flash and works offline.
 
-   TYPOGRAPHY (2026-08-30 experiment): the book face is now Spectral (self-
-   hosted woff2, weights 300/400/500 + italics). Anything that belongs to the
-   story is Spectral; app chrome is system-ui; chapter numbers are mono.
+   This is the default reading look: Georgia (--reader-serif) on the dark
+   page. The reading settings (src/lib/reader-prefs.js) layer their own small
+   stylesheet after this one; at their defaults they add nothing, so this file
+   alone is "today's look".
 
-   EASY REVERT: to go back to the previous serif, set --reader-serif below to
-   `"Merriweather", Georgia, serif` — the Merriweather @font-face blocks are
-   kept for exactly that. (A full revert is `git revert` of the font commit.)
+   Every face the settings offer is declared here (self-hosted woff2, latin +
+   latin-ext); a face is only fetched once something uses it. Spectral comes in
+   static weights 300–600, Literata / Inter / Atkinson Hyperlegible Next as
+   variable fonts (one file per style covers every weight), Merriweather as its
+   regular + bold cuts.
 
-   Font paths are written as `/fonts/...`; main.js rewrites the `/fonts/` prefix
-   to the app's real base URL at inject time so they resolve under the GitHub
-   Pages project subpath (and are served from the SW precache offline). */
+   Font paths are written as `/fonts/...`; readerprefs.js rewrites the `/fonts/`
+   prefix to the app's real base URL at inject time so they resolve under the
+   GitHub Pages project subpath (and are served from the SW precache offline). */
 
 :root {
   --reader-serif: Georgia, serif;
@@ -20,7 +23,7 @@
   --reader-mono: ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Consolas, monospace;
 }
 
-/* ---- Spectral (the book) — latin + latin-ext, 300/400/500 roman & italic ---- */
+/* ---- Spectral — latin + latin-ext, 300/400/500/600 roman & italic ---- */
 @font-face {
   font-family: "Spectral"; font-weight: 300; font-style: normal; font-display: swap;
   src: url("/fonts/Spectral-300.woff2") format("woff2");
@@ -82,34 +85,105 @@
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
-/* ---- Merriweather — kept only so --reader-serif can revert to it ---- */
 @font-face {
-  font-family: "Merriweather";
-  src: url("/fonts/Merriweather-Regular.ttf") format("truetype");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
+  font-family: "Spectral"; font-weight: 600; font-style: normal; font-display: swap;
+  src: url("/fonts/Spectral-600.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
-  font-family: "Merriweather";
-  src: url("/fonts/Merriweather-Bold.ttf") format("truetype");
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
+  font-family: "Spectral"; font-weight: 600; font-style: normal; font-display: swap;
+  src: url("/fonts/Spectral-600ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 @font-face {
-  font-family: "Merriweather";
-  src: url("/fonts/Merriweather-Italic.ttf") format("truetype");
-  font-weight: 400;
-  font-style: italic;
-  font-display: swap;
+  font-family: "Spectral"; font-weight: 600; font-style: italic; font-display: swap;
+  src: url("/fonts/Spectral-600Italic.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
-  font-family: "Merriweather";
-  src: url("/fonts/Merriweather-BoldItalic.ttf") format("truetype");
-  font-weight: 700;
-  font-style: italic;
-  font-display: swap;
+  font-family: "Spectral"; font-weight: 600; font-style: italic; font-display: swap;
+  src: url("/fonts/Spectral-600Italicext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* ---- Merriweather — its regular and bold cuts, roman & italic ---- */
+@font-face {
+  font-family: "Merriweather"; font-weight: 400; font-style: normal; font-display: swap;
+  src: url("/fonts/Merriweather-Regular.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Merriweather"; font-weight: 700; font-style: normal; font-display: swap;
+  src: url("/fonts/Merriweather-Bold.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Merriweather"; font-weight: 400; font-style: italic; font-display: swap;
+  src: url("/fonts/Merriweather-Italic.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Merriweather"; font-weight: 700; font-style: italic; font-display: swap;
+  src: url("/fonts/Merriweather-BoldItalic.woff2") format("woff2");
+}
+
+/* ---- Variable faces — every weight in one file per style ---- */
+@font-face {
+  font-family: "Literata"; font-weight: 200 900; font-style: normal; font-display: swap;
+  src: url("/fonts/Literata-var.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Literata"; font-weight: 200 900; font-style: normal; font-display: swap;
+  src: url("/fonts/Literata-varext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Literata"; font-weight: 200 900; font-style: italic; font-display: swap;
+  src: url("/fonts/Literata-varItalic.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Literata"; font-weight: 200 900; font-style: italic; font-display: swap;
+  src: url("/fonts/Literata-varItalicext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Inter"; font-weight: 200 900; font-style: normal; font-display: swap;
+  src: url("/fonts/Inter-var.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Inter"; font-weight: 200 900; font-style: normal; font-display: swap;
+  src: url("/fonts/Inter-varext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Inter"; font-weight: 200 900; font-style: italic; font-display: swap;
+  src: url("/fonts/Inter-varItalic.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Inter"; font-weight: 200 900; font-style: italic; font-display: swap;
+  src: url("/fonts/Inter-varItalicext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible Next"; font-weight: 200 800; font-style: normal; font-display: swap;
+  src: url("/fonts/AtkinsonHyperlegibleNext-var.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible Next"; font-weight: 200 800; font-style: normal; font-display: swap;
+  src: url("/fonts/AtkinsonHyperlegibleNext-varext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible Next"; font-weight: 200 800; font-style: italic; font-display: swap;
+  src: url("/fonts/AtkinsonHyperlegibleNext-varItalic.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible Next"; font-weight: 200 800; font-style: italic; font-display: swap;
+  src: url("/fonts/AtkinsonHyperlegibleNext-varItalicext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
 html {
@@ -120,11 +194,9 @@ html {
 body {
   background: #1f2129 !important;
   color: #c6cbd3 !important;
-  font-family: var(--reader-serif) !important;
   font-weight: 300 !important;
   font-size: 18.5px !important;
   line-height: 1.78 !important;
-  text-align: left !important;
   /* Full-width body so epub.js sizes its view to the whole container (which is
      what makes the entire window scrollable, gutters included). The reading
      column is then centred with symmetric horizontal padding rather than
@@ -139,25 +211,16 @@ body {
 }
 
 p, div, span, li, td, th, blockquote {
-  font-family: var(--reader-serif) !important;
   color: #c6cbd3 !important;
   line-height: 1.78 !important;
 }
 
-p {
-  font-weight: 300 !important;
-  text-indent: 0 !important;
-  margin: 0 0 20px !important;
-  text-align: left !important;
-}
+p { font-weight: 300 !important; }
 
 h1, h2, h3, h4, h5, h6 {
   color: #eef1f5 !important;
-  font-family: var(--reader-serif) !important;
   font-weight: 500 !important;
   line-height: 1.25 !important;
-  text-align: left !important;
-  margin: 1.2em 0 0.7em !important;
 }
 h1, h2 { font-size: 22px !important; }
 h3 { font-size: 19px !important; }
@@ -176,9 +239,34 @@ p.ream-heading {
   font-weight: 500 !important;
   font-size: 22px !important;
   line-height: 1.25 !important;
+}
+
+/* The book's own typeface, alignment, indents and spacing, overridden by
+   ours. The reading setting "Keep the book's own formatting" drops exactly
+   this block (between the two markers — src/lib/reader-prefs.js), so keep
+   anything else out of it. */
+/* @ream-book-format { */
+body {
+  font-family: var(--reader-serif) !important;
+  text-align: left !important;
+}
+p, div, span, li, td, th, blockquote { font-family: var(--reader-serif) !important; }
+p {
+  text-indent: 0 !important;
+  margin: 0 0 20px !important;
+  text-align: left !important;
+}
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--reader-serif) !important;
+  text-align: left !important;
   margin: 1.2em 0 0.7em !important;
 }
+p.ream-heading { margin: 1.2em 0 0.7em !important; }
 p.ream-heading + p.ream-heading { margin-top: -0.35em !important; }
+@media (min-width: 768px) {
+  p { margin: 0 0 1.1em !important; }
+}
+/* } @ream-book-format */
 
 a { color: #9aa6c9 !important; text-decoration: none !important; }
 
@@ -217,7 +305,6 @@ html.pdf-doc .chapter-end { max-width: 34em !important; margin: 2.5em auto 0 !im
     font-size: 20px !important;
     padding: 36px max(40px, calc((100% - 34em) / 2)) 96px !important;
   }
-  p { margin: 0 0 1.1em !important; }
   h1, h2, p.ream-heading { font-size: 30px !important; }
   h3 { font-size: 23px !important; }
   h4, h5, h6 { font-size: 19px !important; }

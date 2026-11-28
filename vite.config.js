@@ -32,7 +32,7 @@ export default defineConfig({
   plugins: [
     VitePWA({
       // Ship a service worker that precaches the whole app shell (JS, CSS,
-      // HTML, the Merriweather fonts and icon), so once the app has loaded on
+      // HTML, the reading fonts and icon), so once the app has loaded on
       // the phone it opens and reads with no network at all -- Mac off, WiFi
       // off, on the train. Your own books never touch the network either way:
       // they are read locally and kept in IndexedDB.
@@ -42,7 +42,7 @@ export default defineConfig({
       // so we suppress the plugin's own auto-injected registration script.
       registerType: "prompt",
       injectRegister: false,
-      includeAssets: ["icon.svg", "*.png", "fonts/*.ttf"],
+      includeAssets: ["icon.svg", "*.png", "fonts/*.woff2"],
       workbox: {
         // Precache every built asset plus the fonts (and PDF.js's worker, an
         // .mjs, so PDFs open offline too).

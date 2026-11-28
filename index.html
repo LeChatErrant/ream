@@ -33,6 +33,10 @@
             <button id="lib-search" class="lib-round" aria-label="Search books" title="Search">
               <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M16 16l4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
             </button>
+            <!-- Reading settings (src/settings.js); hidden while the feature is off. -->
+            <button id="lib-settings" class="lib-round" aria-label="Reading settings" title="Settings" hidden>
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="15" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="9" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="17" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+            </button>
             <button id="lib-import" class="lib-round lib-round--import" aria-label="Import an .epub or PDF" title="Import">
               <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
               <span class="lib-round__label wide-only">Import</span>
@@ -79,6 +83,12 @@
            src/statsview.js.
            ================================================================== -->
       <section id="stats-screen" class="screen stats-screen" hidden></section>
+      <!-- =====================================================================
+           SETTINGS screen — the reading settings, from the Library header: a
+           live preview of the page pinned above the list. Populated by
+           src/settings.js.
+           ================================================================== -->
+      <section id="settings-screen" class="screen settings-screen" hidden></section>
 
       <!-- =====================================================================
            READER — chrome variant 1c. Top bar: menu · title · ‹ · ›.

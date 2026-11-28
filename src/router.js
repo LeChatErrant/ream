@@ -1,5 +1,5 @@
 // =========================================================================
-// Routing — library is the root; info, chapters, stats and reader are pushed on top —
+// Routing — library is the root; info, chapters, stats, settings and reader are pushed on top —
 // plus the overlay/Back history stack that lets sheets close before the route
 // changes. This module owns the current route, the history entries and the
 // popstate unwind; the screen modules own their own rendering.
@@ -11,6 +11,7 @@ import { renderInfo } from "./info.js";
 import { renderChapters, teardownChapters } from "./chapters.js";
 import { renderStats } from "./statsview.js";
 import { STATS_UI } from "./lib/features.js";
+import { renderSettings } from "./settings.js";
 
 function setRouteChrome(route) {
   // Leaving the reader: save the spot on screen first, while the reader is
@@ -68,6 +69,10 @@ async function applyState(state) {
     currentInfo = null;
     setRouteChrome("stats");
     renderStats(s.kind || "all", s.id);
+  } else if (s.route === "settings") {
+    currentInfo = null;
+    setRouteChrome("settings");
+    renderSettings();
   } else {
     currentInfo = null;
     setRouteChrome("library");
@@ -93,6 +98,10 @@ export function go(state, push = true) {
     currentInfo = null;
     setRouteChrome("stats");
     renderStats(state.kind || "all", state.id);
+  } else if (state.route === "settings") {
+    currentInfo = null;
+    setRouteChrome("settings");
+    renderSettings();
   } else {
     currentInfo = null;
     setRouteChrome("library");
@@ -114,7 +123,7 @@ export function openSeries(id) {
 // The screen the phone's Back gesture should land on — the *structural* parent,
 // not wherever you happened to come from. reader → the book's info page (its
 // series page for a volume), chapters → the same info page, a book's stats →
-// its info page, the overall stats and info → the library.
+// its info page, the overall stats, settings and info → the library.
 // This makes Back predictable no matter the path in (a book opened straight into
 // the reader from the Continue card still backs out to its info page).
 let activeState = { route: "library" };
@@ -162,7 +171,7 @@ function structuralParent(state) {
     return state.kind === "series" ? { route: "info", kind: "series", id: state.id } : bookInfoParent(state.id);
   if (state.route === "stats")
     return state.kind === "book" || state.kind === "series" ? { route: "info", kind: state.kind, id: state.id } : { route: "library" };
-  if (state.route === "info") return { route: "library" };
+  if (state.route === "info" || state.route === "settings") return { route: "library" };
   return null; // library / unknown — the root; let Back leave the app
 }
 window.addEventListener("popstate", (e) => {

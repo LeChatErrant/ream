@@ -8,28 +8,30 @@
 //
 //   • Screen wake lock — while you are actively reading, the phone shouldn't
 //     dim halfway through a chapter. Reading activity (scrolls, taps) holds a
-//     wake lock; after IDLE_MS without any, it is released and the system's
-//     own auto-lock takes over again, so a reader left open on the table
-//     doesn't burn the battery. The browser drops the lock whenever the page
-//     is hidden; the next activity simply takes it again.
+//     wake lock; after the Settings screen's "Keep the screen awake" time
+//     (2 / 5 / 10 minutes — 5 by default — or always) without any, it is
+//     released and the system's own auto-lock takes over again, so a reader
+//     left open on the table doesn't burn the battery. The browser drops the
+//     lock whenever the page is hidden; the next activity (or coming back to
+//     the page) simply takes it again.
 // =========================================================================
-
-// Longer than any page takes to read, short enough that a forgotten phone
-// still goes to sleep.
-const IDLE_MS = 5 * 60 * 1000;
+import { ui } from "./state.js";
+import { awakeMs } from "./lib/reader-prefs.js";
 
 let lock = null; // the live WakeLockSentinel, if any
 let requesting = false; // a request is in flight — don't stack another
 let idleTimer = 0;
 
-/** Note reading activity: hold the screen awake for the next IDLE_MS. */
+/** Note reading activity: hold the screen awake for the next stretch (ui.keepAwake). */
 export function keepAwake() {
   if (!("wakeLock" in navigator) || document.hidden) return;
   // Only reading counts — a late scroll from the reader being torn down must
   // not take the lock again on the screen we just went back to.
   if (document.getElementById("app").dataset.route !== "reader") return;
   clearTimeout(idleTimer);
-  idleTimer = setTimeout(releaseWakeLock, IDLE_MS);
+  const ms = awakeMs(ui.keepAwake);
+  // "Always": held until the reader closes (a non-zero idleTimer means held).
+  idleTimer = ms === Infinity ? -1 : setTimeout(releaseWakeLock, ms);
   if (lock || requesting) return;
   requesting = true;
   navigator.wakeLock

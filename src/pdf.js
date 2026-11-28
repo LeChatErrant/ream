@@ -210,9 +210,9 @@ class PdfBook {
 }
 
 // Page colours. Pages show as printed; "dark pages" (opt-in) redraws the
-// page's text and drawings in the reader's own ink on its own paper (PDF.js
+// page's text and drawings in the reading theme's own ink on its own paper
+// (`colors`, { background, foreground } from src/lib/reader-prefs.js — PDF.js
 // maps every colour onto that pair by lightness).
-const DARK_PAGE = { background: "#23262f", foreground: "#c9ced6" };
 const MAX_PAGE_W = 920; // a fitted page never grows past this on a big screen
 const MAX_PIXELS = 12e6; // per page bitmap
 const AHEAD = 2.5; // screens drawn ahead of the viewport…
@@ -235,10 +235,10 @@ const clampZoom = (z) => {
 // content hooks expect — the end-of-chapter card and its styles live there,
 // held in view (sticky) however far a zoomed page is panned.
 class PdfRendition {
-  constructor(book, host, { zoom = 1, dark = false } = {}) {
+  constructor(book, host, { zoom = 1, colors = null } = {}) {
     this.book = book;
     this.zoom = clampZoom(zoom);
-    this.dark = dark;
+    this.colors = colors;
     this.listeners = new Map();
     this.contentHooks = [];
     this.hooks = { content: { register: (fn) => this.contentHooks.push(fn) } };
@@ -248,10 +248,11 @@ class PdfRendition {
     this.run = 0;
     this.queue = Promise.resolve();
     const c = (this.container = document.createElement("div"));
-    c.className = "pdf-container" + (dark ? " pdf-dark" : "");
+    c.className = "pdf-container";
     c.tabIndex = -1;
     host.appendChild(c);
     this.manager = { container: c };
+    this.paintPageColor();
     this.onScroll = () => this.scrolled();
     c.addEventListener("scroll", this.onScroll, { passive: true });
     // A tap on a page is a tap on the text: handed to the chapter document,
@@ -633,7 +634,7 @@ class PdfRendition {
   }
 
   drawKey(p) {
-    return `${p.w}|${this.dark ? 1 : 0}`;
+    return `${p.w}|${this.colorKey()}`;
   }
 
   enqueue(p) {
@@ -665,7 +666,7 @@ class PdfRendition {
       canvas,
       canvasContext: canvas.getContext("2d"),
       viewport,
-      ...(this.dark ? { pageColors: DARK_PAGE } : {}),
+      ...(this.colors ? { pageColors: this.colors } : {}),
     });
     await p.task.promise;
     p.task = null;
@@ -745,11 +746,22 @@ class PdfRendition {
   }
 
   // Page colours, keeping your place.
-  setPageView({ dark = this.dark } = {}) {
-    if (dark === this.dark) return;
-    this.dark = dark;
-    this.container.classList.toggle("pdf-dark", dark);
+  setPageView({ colors = this.colors } = {}) {
+    const was = this.colorKey();
+    this.colors = colors;
+    if (this.colorKey() === was) return;
+    this.paintPageColor();
     this.drawNear();
+  }
+  colorKey() {
+    return this.colors ? `${this.colors.background}/${this.colors.foreground}` : "";
+  }
+  // The page boxes show the paper colour while a page is (re)drawn.
+  paintPageColor() {
+    const c = this.container;
+    c.classList.toggle("pdf-dark", !!this.colors);
+    if (this.colors) c.style.setProperty("--pdf-page", this.colors.background);
+    else c.style.removeProperty("--pdf-page");
   }
 
   resized() {

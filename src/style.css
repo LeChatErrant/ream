@@ -90,19 +90,19 @@
 /* Merriweather — kept only so --font-serif can revert to it. */
 @font-face {
   font-family: "Merriweather";
-  src: url("/fonts/Merriweather-Regular.ttf") format("truetype");
+  src: url("/fonts/Merriweather-Regular.woff2") format("woff2");
   font-weight: 400;
   font-display: swap;
 }
 @font-face {
   font-family: "Merriweather";
-  src: url("/fonts/Merriweather-Bold.ttf") format("truetype");
+  src: url("/fonts/Merriweather-Bold.woff2") format("woff2");
   font-weight: 700;
   font-display: swap;
 }
 @font-face {
   font-family: "Merriweather";
-  src: url("/fonts/Merriweather-Italic.ttf") format("truetype");
+  src: url("/fonts/Merriweather-Italic.woff2") format("woff2");
   font-weight: 400;
   font-style: italic;
   font-display: swap;
@@ -956,7 +956,7 @@ html { -webkit-tap-highlight-color: transparent; }
   padding-top: 8px;
 }
 .pdf-page { position: relative; flex: none; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
-.pdf-dark .pdf-page { background: #23262f; box-shadow: none; }
+.pdf-dark .pdf-page { background: var(--pdf-page, #23262f); box-shadow: none; }
 .pdf-page canvas { display: block; width: 100%; height: 100%; }
 .pdf-link { position: absolute; z-index: 1; border-radius: 2px; -webkit-tap-highlight-color: rgba(154, 166, 201, 0.25); }
 .pdf-link:hover { background: rgba(154, 166, 201, 0.12); }
@@ -2674,109 +2674,243 @@ button.st-cal__day { cursor: pointer; -webkit-tap-highlight-color: transparent; 
 .reader-error__body { margin: 0 0 22px; font: 300 14px/1.6 var(--font-serif); color: var(--text-muted2); }
 
 /* =========================================================================
-   READER SETTINGS (src/readerprefs.js) — the top bar's "Aa" button and its
-   panel: text size, line spacing, dark / light. The light page itself is
-   styled inside each chapter (src/lib/reader-prefs.js); here the reader's
-   own bars and background follow it. Remove this block together with the
-   module to roll the feature back.
+   SETTINGS — the reading settings screen (src/settings.js), from the
+   Library header. A live preview of the page is pinned under the bar (beside
+   the list on a desktop, wide.css) while the list scrolls.
    ====================================================================== */
-.rprefs-btn__icon, .rprefs-btn__icon svg { display: block; }
+.lib-round[hidden] { display: none; }
 
-.rprefs[hidden] { display: none; }
-.rprefs__catch { position: fixed; inset: 0; z-index: 49; }
-.rprefs__card {
-  position: fixed;
-  z-index: 50;
-  top: calc(var(--bar-h) + env(safe-area-inset-top) + 6px);
-  right: 8px;
-  width: min(320px, calc(100vw - 16px));
-  padding: 14px 14px 10px;
-  background: var(--surface);
-  border: 1px solid var(--border-2f);
-  border-radius: 14px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
-  font-family: var(--font-ui);
-  color: var(--text-body);
-  animation: fade-in 0.14s ease-out;
-  -webkit-user-select: none;
-  user-select: none;
+#app[data-route="settings"] #settings-screen { display: flex; }
+.settings-screen {
+  --set-accent: #9aa6c9; /* the reader's own link blue */
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  background: var(--page);
 }
-.rprefs__row { display: flex; flex-direction: column; gap: 7px; margin-bottom: 14px; }
-.rprefs__label {
+.set-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: calc(52px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) 8px 0;
+  background: var(--page);
+}
+.set-bar .sbar__icon { width: 44px; height: 44px; border-radius: 10px; }
+.set-bar__title { flex: 1; margin: 0; text-align: center; font: 600 15px var(--font-ui); color: var(--text-primary); }
+.set-bar__end { width: 44px; }
+.set-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+/* The preview: the reader's page at real size, a window onto its top. */
+.set-preview {
+  flex: none;
+  position: relative;
+  height: clamp(180px, 31vh, 300px);
+  background: #1f2129;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  overflow: hidden;
+}
+.set-preview__frame { display: block; width: 100%; height: 100%; border: 0; }
+
+.set-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding-bottom: calc(32px + env(safe-area-inset-bottom));
+}
+.set-content { max-width: 560px; margin: 0 auto; padding: 2px 16px 0; }
+.set-section { margin-top: 22px; }
+.set-label {
+  margin: 0 4px 9px;
   font: 500 10.5px var(--font-ui);
-  letter-spacing: 0.09em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-dimmest);
 }
-.rprefs__size,
-.rprefs__seg {
+.set-card { background: var(--surface); border-radius: 14px; overflow: hidden; }
+
+/* Rows: a label and its control side by side, or stacked (wide controls). */
+.set-row {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 56px;
+  padding: 10px 14px;
+}
+.set-row + .set-row { border-top: 1px solid var(--border); }
+.set-row--stack { flex-direction: column; align-items: stretch; gap: 10px; padding: 13px 14px 14px; }
+.set-row__head { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.set-row__label { font: 500 14.5px var(--font-ui); color: var(--text-secondary); }
+.set-row__hint { font: 400 12px/1.4 var(--font-ui); color: var(--text-dim); }
+.set-row--switch {
+  appearance: none;
+  border: 0;
+  border-radius: 0;
+  width: 100%;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.set-row--switch:not(:disabled):active { background: var(--row-current); }
+.set-row--switch .proof-switch { flex: none; }
+.set-row.is-off .set-row__label { color: var(--text-dim); }
+.set-row.is-off .set-seg,
+.set-row.is-off .set-fonts,
+.set-row.is-off .proof-switch { opacity: 0.4; }
+.set-row--switch:disabled { cursor: default; }
+
+/* Theme: four pages, each its own colours. */
+.set-themes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.set-theme {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  cursor: pointer;
+  color: var(--text-muted);
+  font: 500 12.5px var(--font-ui);
+}
+.set-theme__page {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  aspect-ratio: 1 / 1;
+  max-height: 104px;
+  padding: 0 14%;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  transition: box-shadow 0.15s;
+}
+.set-theme__aa { font-size: 23px; line-height: 1; margin-bottom: 3px; }
+.set-theme__line { display: block; height: 3px; border-radius: 2px; opacity: 0.5; }
+.set-theme__line--short { width: 62%; }
+.set-theme__name { text-align: center; }
+.set-theme.is-on { color: var(--text-primary); }
+.set-theme.is-on .set-theme__page { box-shadow: 0 0 0 2px var(--page), 0 0 0 4px var(--set-accent); }
+
+/* Typefaces: each named in its own face. */
+.set-fonts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.set-font {
+  appearance: none;
+  min-width: 0;
+  height: 50px;
+  padding: 0 10px;
+  border-radius: 11px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-alt);
+  color: var(--text-body);
+  font-size: 17px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.set-font.is-on { background: var(--row-current); border-color: var(--set-accent); color: var(--text-primary); }
+
+/* Segmented controls and the size stepper share one look. */
+.set-seg,
+.set-stepper {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
   background: var(--surface-alt);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 3px;
-  gap: 3px;
+  border-radius: 12px;
 }
-.rprefs__step,
-.rprefs__opt {
+.set-seg__opt,
+.set-stepper__btn {
   appearance: none;
   border: 0;
   background: transparent;
   color: var(--text-muted);
-  height: 36px;
-  border-radius: 7px;
-  cursor: pointer;
+  height: 44px;
+  border-radius: 9px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  font: 500 13px var(--font-ui);
+  gap: 6px;
+  font: 500 13.5px var(--font-ui);
+  white-space: nowrap;
+  cursor: pointer;
   transition: background 0.15s, color 0.15s;
 }
-.rprefs__step { width: 56px; }
-.rprefs__step:disabled { opacity: 0.35; cursor: default; }
-.rprefs__step:not(:disabled):active,
-.rprefs__opt:active { background: var(--row-current); }
-.rprefs__a { font-family: var(--font-serif); font-weight: 500; line-height: 1; color: var(--text-secondary); }
-.rprefs__a--sm { font-size: 14px; }
-.rprefs__a--lg { font-size: 21px; }
-.rprefs__val {
-  flex: 1;
+.set-seg__opt { flex: 1 1 0; min-width: 0; padding: 0 4px; }
+.set-seg__opt.is-on { background: var(--pill); color: var(--text-primary); }
+.set-seg__icon, .set-seg__icon svg { display: block; flex: none; }
+.set-stepper__btn { width: 52px; }
+.set-stepper__btn:disabled { opacity: 0.35; cursor: default; }
+.set-stepper__a { font-family: Georgia, serif; line-height: 1; color: var(--text-secondary); }
+.set-stepper__a--sm { font-size: 15px; }
+.set-stepper__a--lg { font-size: 22px; }
+.set-stepper__val {
+  min-width: 62px;
   text-align: center;
-  font: 500 13.5px var(--font-ui);
+  font: 500 14px var(--font-ui);
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
 }
-.rprefs__opt { flex: 1; }
-.rprefs__opt.is-on { background: var(--row-current); color: var(--text-primary); }
-.rprefs__swatch { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--dashed); }
-.rprefs__swatch--dark { background: #1f2129; }
-.rprefs__swatch--light { background: #f7f5f0; }
-.rprefs__reset {
+.set-seg__opt:disabled, .set-font:disabled { cursor: default; }
+@media (hover: hover) {
+  .set-seg__opt:not(:disabled):not(.is-on):hover,
+  .set-stepper__btn:not(:disabled):hover { background: var(--row-current); color: var(--text-secondary); }
+  .set-font:not(:disabled):not(.is-on):hover { border-color: var(--dashed); }
+  .set-row--switch:not(:disabled):hover { background: var(--surface-alt); }
+  .set-theme:not(.is-on):hover .set-theme__page { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 0 0 2px var(--page), 0 0 0 4px var(--dashed); }
+}
+.set-seg__opt:not(:disabled):active, .set-stepper__btn:not(:disabled):active { background: var(--row-current); }
+
+.set-reset {
   appearance: none;
-  border: 0;
-  background: transparent;
   display: block;
-  margin: -4px auto 0;
-  padding: 6px 10px;
-  font: 500 12.5px var(--font-ui);
-  color: var(--text-dim);
+  margin: 30px auto 0;
+  height: 44px;
+  padding: 0 24px;
+  border-radius: 22px;
+  border: 1px solid var(--border-2f);
+  background: transparent;
+  color: var(--text-muted);
+  font: 500 14px var(--font-ui);
   cursor: pointer;
 }
-.rprefs__reset[hidden] { display: none; }
-.rprefs__reset:hover { color: var(--text-secondary); }
-.rprefs__step:focus-visible,
-.rprefs__opt:focus-visible,
-.rprefs__reset:focus-visible { outline: 2px solid var(--text-muted); outline-offset: 1px; }
+.set-reset:hover { color: var(--text-primary); background: var(--surface); }
 
-/* ---- Light page: the reader's bars, background and the panel follow it.
-   Variables are swapped on these elements only, so the drawer, sheets and
-   every other screen keep the app's dark palette. */
-#app.reader-light[data-route="reader"] #topbar,
-#app.reader-light[data-route="reader"] #readbar,
-#app.reader-light .rprefs__card {
-  --page: #f7f5f0;
+.set-bar .sbar__icon:focus-visible,
+.set-theme:focus-visible,
+.set-font:focus-visible,
+.set-seg__opt:focus-visible,
+.set-stepper__btn:focus-visible,
+.set-reset:focus-visible { outline: 2px solid var(--text-muted); outline-offset: 2px; }
+.set-row--switch:focus-visible { outline: 2px solid var(--text-muted); outline-offset: -2px; }
+
+/* =========================================================================
+   READER THEMES — while reading, the reader's own chrome (top bar, bottom
+   bar, the background around the page, the Ream mark) follows the page
+   theme chosen in Settings: src/readerprefs.js sets #app[data-reader-theme]
+   (absent for the dark page, the app's own look). The page itself is styled
+   inside each chapter (src/lib/reader-prefs.js). Variables are swapped on the
+   bars only, so the drawer, sheets and every other screen stay dark.
+   ====================================================================== */
+#app[data-reader-theme="sepia"] { --rt-page: #f3e8d4; }
+#app[data-reader-theme="light"] { --rt-page: #f7f5f0; }
+#app[data-reader-theme="black"] { --rt-page: #000000; }
+
+#app[data-reader-theme="light"][data-route="reader"] :is(#topbar, #readbar) {
   --surface: #ebe8e1;
   --surface-alt: #f1eee8;
   --row-current: #e1ddd3;
@@ -2791,12 +2925,36 @@ button.st-cal__day { cursor: pointer; -webkit-tap-highlight-color: transparent; 
   --text-dimmest: #8b8f98;
   --fill-card: #8a8f99;
 }
-#app.reader-light[data-route="reader"] #topbar { background: color-mix(in srgb, #f7f5f0 92%, transparent); }
-#app.reader-light[data-route="reader"] #readbar { background: color-mix(in srgb, #f7f5f0 94%, transparent); }
-#app.reader-light .rprefs__card { box-shadow: 0 12px 32px rgba(40, 36, 28, 0.18); }
-#app.reader-light[data-route="reader"] #viewer-wrap,
-#app.reader-light[data-route="reader"] #viewer { background: #f7f5f0; }
-#app.reader-light[data-route="reader"] #viewer iframe { background: #f7f5f0 !important; }
+#app[data-reader-theme="sepia"][data-route="reader"] :is(#topbar, #readbar) {
+  --surface: #e9dcc4;
+  --surface-alt: #efe3cd;
+  --row-current: #e3d4b8;
+  --border: #e0d1b5;
+  --border-2f: #d6c5a6;
+  --dashed: #c9b695;
+  --text-primary: #2a2017;
+  --text-secondary: #382c20;
+  --text-body: #45382a;
+  --text-muted: #6b5b47;
+  --text-dim: #85735b;
+  --text-dimmest: #968469;
+  --fill-card: #8d7a60;
+}
+#app[data-reader-theme="black"][data-route="reader"] :is(#topbar, #readbar) {
+  --surface: #14151a;
+  --surface-alt: #0b0c0f;
+  --row-current: #1b1d23;
+  --border: #16181d;
+  --border-2f: #22252c;
+  --dashed: #2e323b;
+}
+/* (Solid: the bar sits over the app's dark page, not the text.) */
+#app[data-reader-theme][data-route="reader"] #topbar { background: var(--rt-page); }
+#app[data-reader-theme][data-route="reader"] #readbar { background: color-mix(in srgb, var(--rt-page) 94%, transparent); }
+#app[data-reader-theme][data-route="reader"] #viewer-wrap,
+#app[data-reader-theme][data-route="reader"] #viewer { background: var(--rt-page); }
+#app[data-reader-theme][data-route="reader"] #viewer iframe { background: var(--rt-page) !important; }
 /* The menu button's mark is drawn in light-on-dark shades: flip them so the
-   current line is the dark one on paper. */
-#app.reader-light[data-route="reader"] .reader-mark { filter: invert(1) hue-rotate(180deg); }
+   current line is the dark one on paper (warmed for sepia). */
+#app[data-reader-theme="light"][data-route="reader"] .reader-mark { filter: invert(1) hue-rotate(180deg); }
+#app[data-reader-theme="sepia"][data-route="reader"] .reader-mark { filter: invert(1) hue-rotate(180deg) sepia(0.45); }

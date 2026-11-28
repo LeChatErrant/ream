@@ -542,3 +542,22 @@
   }
   @keyframes soulsea-in-side { from { transform: translateX(24px); opacity: 0; } }
 }
+
+/* ---- Settings (src/settings.js) ------------------------------------------
+   Tablet: the phone's arrangement, roomier. Desktop: two panes — the list on
+   the left, the preview filling the rest, so the page shows at its full
+   reading width. */
+@media (min-width: 640px) {
+  .set-list { scrollbar-width: thin; scrollbar-color: #343b49 transparent; }
+  .set-preview { height: clamp(220px, 34vh, 340px); }
+  .set-content { padding-inline: 24px; }
+  .set-fonts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .set-bar { padding-inline: 14px; }
+}
+@media (min-width: 1024px) {
+  .set-body { flex-direction: row; border-top: 1px solid var(--border); }
+  .set-list { flex: 0 0 min(480px, 42%); }
+  .set-content { padding: 0 28px; }
+  .set-fonts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .set-preview { flex: 1; height: auto; border: 0; border-left: 1px solid var(--border); }
+}

@@ -1,42 +1,103 @@
 // =========================================================================
-// Reader settings — text size, line spacing and a light theme for EPUBs.
+// Reading settings — theme, typeface, size, weight, spacing, page width,
+// paragraphs, justify, hyphenation and "keep the book's own formatting".
 // Pure: turns the stored settings into the CSS that overrides
 // reader-theme.css inside each chapter document (src/readerprefs.js injects
-// it, after the theme, so these rules win).
+// it after the theme, so these rules win) and into the variant of the theme
+// itself that "keep the book's own formatting" needs.
 //
 // The DEFAULTS are today's reading look exactly, and they produce NO CSS at
-// all — a reader who never opens the panel gets the untouched theme. To roll
-// the feature back, set READER_SETTINGS to false: the Aa button disappears
-// and every stored setting is ignored (or `git revert` the commit).
+// all — a reader who never opens Settings gets the untouched theme. To roll
+// the feature back, set READER_SETTINGS to false: the Library's Settings
+// button disappears and every stored setting is ignored.
+//
+// One set of settings for every book. Edited on the Settings screen
+// (src/settings.js); there is deliberately no settings UI inside the reader.
 // =========================================================================
 
-// Off for now: the v1 panel was too minimal, and a fuller v2 is being
-// designed. Flip back to true to bring the Aa button and its settings back.
-export const READER_SETTINGS = false;
+export const READER_SETTINGS = true;
 
-export const DEFAULTS = Object.freeze({ size: 100, spacing: "normal", theme: "dark" });
+// ---- The choices ----------------------------------------------------------
+
+// Page themes, in the order the Settings screen shows them.
+export const THEMES = ["dark", "sepia", "light", "black"];
+
+// Typefaces, in display order. `light`: the face has a light (300) cut —
+// Georgia and Merriweather don't, so Light shows there as Regular.
+export const FONTS = {
+  georgia: { label: "Georgia", stack: "Georgia, serif", light: false },
+  spectral: { label: "Spectral", stack: '"Spectral", Georgia, serif', light: true },
+  merriweather: { label: "Merriweather", stack: '"Merriweather", Georgia, serif', light: false },
+  literata: { label: "Literata", stack: '"Literata", Georgia, serif', light: true },
+  inter: {
+    label: "Inter",
+    stack: '"Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+    light: true,
+  },
+  legible: {
+    label: "Legible",
+    stack: '"Atkinson Hyperlegible Next", system-ui, -apple-system, sans-serif',
+    light: true,
+  },
+};
 
 // Text size steps, in % of the theme's size (18.5px phone / 20px wide).
 export const SIZES = [80, 90, 100, 110, 120, 135, 150, 170];
 
+// Body / heading weights. "light" is the theme's own 300 / 500.
+export const WEIGHTS = {
+  light: { body: 300, heading: 500 },
+  regular: { body: 400, heading: 500 },
+  bold: { body: 600, heading: 700 },
+};
+
 // Line height for each spacing; "normal" is the theme's own 1.78.
 export const SPACINGS = { compact: 1.55, normal: 1.78, relaxed: 2.05 };
 
-export const THEMES = ["dark", "light"];
+// The reading column: its longest measure and its smallest side margin, on a
+// phone and from 768px up (mirrors reader-theme.css). "normal" is the theme's.
+export const WIDTHS = {
+  narrow: { phone: [28, 40], wide: [29, 64] },
+  normal: { phone: [33, 24], wide: [34, 40] },
+  wide: { phone: [40, 16], wide: [42, 24] },
+};
+
+export const PARAGRAPHS = ["spaced", "indented"];
+
+export const DEFAULTS = Object.freeze({
+  theme: "dark",
+  font: "georgia",
+  size: 100,
+  weight: "light",
+  spacing: "normal",
+  width: "normal",
+  paragraphs: "spaced",
+  justify: false,
+  hyphenate: false,
+  original: false, // keep the book's own formatting
+});
 
 // Stored settings, cleaned: anything unknown falls back to the default, so a
 // bad or stale record never breaks the reader.
 export function normalizePrefs(raw) {
   const p = raw && typeof raw === "object" ? raw : {};
+  const pick = (ok, v, d) => (ok(v) ? v : d);
+  const D = DEFAULTS;
   return {
-    size: SIZES.includes(p.size) ? p.size : DEFAULTS.size,
-    spacing: Object.hasOwn(SPACINGS, p.spacing) ? p.spacing : DEFAULTS.spacing,
-    theme: THEMES.includes(p.theme) ? p.theme : DEFAULTS.theme,
+    theme: pick((v) => THEMES.includes(v), p.theme, D.theme),
+    font: pick((v) => Object.hasOwn(FONTS, v), p.font, D.font),
+    size: pick((v) => SIZES.includes(v), p.size, D.size),
+    weight: pick((v) => Object.hasOwn(WEIGHTS, v), p.weight, D.weight),
+    spacing: pick((v) => Object.hasOwn(SPACINGS, v), p.spacing, D.spacing),
+    width: pick((v) => Object.hasOwn(WIDTHS, v), p.width, D.width),
+    paragraphs: pick((v) => PARAGRAPHS.includes(v), p.paragraphs, D.paragraphs),
+    justify: p.justify === true,
+    hyphenate: p.hyphenate === true,
+    original: p.original === true,
   };
 }
 
-export const isDefault = (p) =>
-  p.size === DEFAULTS.size && p.spacing === DEFAULTS.spacing && p.theme === DEFAULTS.theme;
+export const isDefault = (p) => Object.keys(DEFAULTS).every((k) => p[k] === DEFAULTS[k]);
 
 // One step up (+1) or down (-1) the size ladder, held at its ends.
 export function stepSize(size, dir) {
@@ -44,6 +105,54 @@ export function stepSize(size, dir) {
   const at = i < 0 ? SIZES.indexOf(DEFAULTS.size) : i;
   return SIZES[Math.max(0, Math.min(SIZES.length - 1, at + dir))];
 }
+
+// Everything that moves text around on the page (all but the theme's
+// colours). Saved reading spots pair a CFI with a pixel offset that only holds
+// in the layout it was measured in, so they store this key with it: "" when
+// the layout is the default one (every spot saved before these settings
+// existed matches), else the layout settings themselves.
+const LAYOUT = [
+  "font",
+  "size",
+  "weight",
+  "spacing",
+  "width",
+  "paragraphs",
+  "justify",
+  "hyphenate",
+  "original",
+];
+export function layoutKey(prefs) {
+  const p = normalizePrefs(prefs);
+  if (LAYOUT.every((k) => p[k] === DEFAULTS[k])) return "";
+  return LAYOUT.map((k) => (typeof p[k] === "boolean" ? (p[k] ? 1 : 0) : p[k])).join("|");
+}
+
+// ---- Keep the screen awake -------------------------------------------------
+// How long the screen stays on after the last scroll or tap while reading
+// (src/device.js). Kept with the other UI prefs as ui.keepAwake.
+export const AWAKE = ["2", "5", "10", "always"];
+export const DEFAULT_AWAKE = "5";
+export const normalizeAwake = (v) => (AWAKE.includes(String(v)) ? String(v) : DEFAULT_AWAKE);
+export const awakeMs = (v) => {
+  const a = normalizeAwake(v);
+  return a === "always" ? Infinity : Number(a) * 60 * 1000;
+};
+
+// ---- Colours ---------------------------------------------------------------
+// Each theme's page, ink and the chapter-end card's colours. DARK is the
+// theme's own (reader-theme.css) and is never written out; the others are
+// derived from their page / text / heading so the card and links sit in the
+// same family. `pdfPage`: the page colour a PDF is redrawn on (one step off
+// the background, as the dark one is).
+export const DARK = Object.freeze({
+  page: "#1f2129",
+  text: "#c6cbd3",
+  heading: "#eef1f5",
+  link: "#9aa6c9",
+  pdfPage: "#23262f",
+  pdfText: "#c9ced6",
+});
 
 // The light page. Warm paper, near-black ink; the accents keep the dark
 // theme's blue-grey family, darkened to read on white.
@@ -61,67 +170,182 @@ export const LIGHT = Object.freeze({
   num: "#7a7f89",
   chev: "#9a9ca5",
   lead: "#6b6f78",
+  goText: "#ffffff",
+  pdfPage: "#fdfcf9",
 });
 
-const px = (n) => `${Math.round(n * 100) / 100}px`;
+// Sepia: aged paper, brown ink; the accents are a warm umber.
+export const SEPIA = Object.freeze({
+  page: "#f3e8d4",
+  text: "#45382a",
+  heading: "#2a2017",
+  link: "#8a5a32",
+  rule: "#dfcfb2",
+  selection: "#e8d4ac",
+  label: "#9a8a72",
+  cardBorder: "#e0d1b5",
+  cardHover: "#ece0c8",
+  kicker: "#93806a",
+  num: "#8a7760",
+  chev: "#a8977f",
+  lead: "#76654f",
+  goText: "#fbf5ea",
+  pdfPage: "#f7eedf",
+});
 
-// The override stylesheet for these settings ("" for the defaults).
-export function prefsCss(prefs) {
+// Black (OLED): true black, softened grey ink; the dark theme's accents,
+// one step quieter.
+export const BLACK = Object.freeze({
+  page: "#000000",
+  text: "#b9bdc5",
+  heading: "#e8eaee",
+  link: "#8e9abd",
+  rule: "#1f232b",
+  selection: "#2a3442",
+  label: "#555c67",
+  cardBorder: "#1f2229",
+  cardHover: "#0e0f13",
+  kicker: "#646b76",
+  num: "#6f7783",
+  chev: "#5f626c",
+  lead: "#7b7d87",
+  goText: "#000000",
+  pdfPage: "#08090b",
+});
+
+export const PALETTES = { dark: DARK, sepia: SEPIA, light: LIGHT, black: BLACK };
+
+// The colours a PDF's pages are redrawn in, for the "in the theme's colours"
+// page setting (PDF.js maps every colour onto this pair by lightness).
+export function pdfPageColors(theme) {
+  const c = PALETTES[theme] || DARK;
+  return theme === "dark" || !PALETTES[theme]
+    ? { background: DARK.pdfPage, foreground: DARK.pdfText }
+    : { background: c.pdfPage, foreground: c.text };
+}
+
+// ---- The theme, with or without the book's own formatting ---------------
+// reader-theme.css marks the rules that override the book's typeface,
+// alignment, indents and spacing; "keep the book's own formatting" drops them
+// (and nothing else: colours, sizes and the page geometry stay).
+const BOOK_FORMAT = /\/\* @ream-book-format \{ \*\/[\s\S]*?\/\* \} @ream-book-format \*\//g;
+export function themeCss(theme, prefs) {
+  return normalizePrefs(prefs).original ? theme.replace(BOOK_FORMAT, "") : theme;
+}
+
+// ---- The override stylesheet ----------------------------------------------
+const px = (n) => `${Math.round(n * 100) / 100}px`;
+const TEXT = "body, p, div, span, li, td, th, blockquote";
+const HEADINGS = "h1, h2, h3, h4, h5, h6, p.ream-heading";
+
+/**
+ * The CSS for these settings ("" for the defaults). `colorsOnly`: just the
+ * theme's colours (a PDF's end-of-chapter document — its pages keep their own
+ * rendering).
+ */
+export function prefsCss(prefs, { colorsOnly = false } = {}) {
   const p = normalizePrefs(prefs);
   const out = [];
+  const own = p.original; // the book keeps its typeface, alignment, indents, spacing
 
-  if (p.size !== DEFAULTS.size) {
-    const f = p.size / 100;
-    // Every size the theme sets in px, scaled — phone first, then the wide
-    // step (mirrors reader-theme.css's own @media block).
-    out.push(
-      `body { font-size: ${px(18.5 * f)} !important; }`,
-      `p { margin-bottom: ${px(20 * f)} !important; }`,
-      `h1, h2, p.ream-heading { font-size: ${px(22 * f)} !important; }`,
-      `h3 { font-size: ${px(19 * f)} !important; }`,
-      `h4, h5, h6 { font-size: ${px(17 * f)} !important; }`,
-      `@media (min-width: 768px) {`,
-      `  body { font-size: ${px(20 * f)} !important; }`,
-      `  p { margin-bottom: 1.1em !important; }`,
-      `  h1, h2, p.ream-heading { font-size: ${px(30 * f)} !important; }`,
-      `  h3 { font-size: ${px(23 * f)} !important; }`,
-      `  h4, h5, h6 { font-size: ${px(19 * f)} !important; }`,
-      `}`
-    );
+  if (!colorsOnly) {
+    if (p.font !== DEFAULTS.font && !own) {
+      // Every face in the theme goes through this one variable (the chapter-end
+      // card's title too).
+      out.push(`:root { --reader-serif: ${FONTS[p.font].stack}; }`);
+    }
+
+    if (p.weight !== DEFAULTS.weight) {
+      const w = WEIGHTS[p.weight];
+      out.push(
+        `body, p { font-weight: ${w.body} !important; }`,
+        `${HEADINGS} { font-weight: ${w.heading} !important; }`
+      );
+    }
+
+    if (p.size !== DEFAULTS.size) {
+      const f = p.size / 100;
+      // Every size the theme sets in px, scaled — phone first, then the wide
+      // step (mirrors reader-theme.css's own @media block). The paragraph gap
+      // is the book's own when it keeps its formatting.
+      out.push(
+        `body { font-size: ${px(18.5 * f)} !important; }`,
+        ...(own ? [] : [`p { margin-bottom: ${px(20 * f)} !important; }`]),
+        `h1, h2, p.ream-heading { font-size: ${px(22 * f)} !important; }`,
+        `h3 { font-size: ${px(19 * f)} !important; }`,
+        `h4, h5, h6 { font-size: ${px(17 * f)} !important; }`,
+        `@media (min-width: 768px) {`,
+        `  body { font-size: ${px(20 * f)} !important; }`,
+        ...(own ? [] : [`  p { margin-bottom: 1.1em !important; }`]),
+        `  h1, h2, p.ream-heading { font-size: ${px(30 * f)} !important; }`,
+        `  h3 { font-size: ${px(23 * f)} !important; }`,
+        `  h4, h5, h6 { font-size: ${px(19 * f)} !important; }`,
+        `}`
+      );
+    }
+
+    if (p.spacing !== DEFAULTS.spacing) {
+      out.push(`${TEXT} { line-height: ${SPACINGS[p.spacing]} !important; }`);
+    }
+
+    if (p.width !== DEFAULTS.width) {
+      const side = ([measure, min]) => `max(${min}px, calc((100% - ${measure}em) / 2))`;
+      const w = WIDTHS[p.width];
+      out.push(
+        `body { padding-left: ${side(w.phone)} !important; padding-right: ${side(w.phone)} !important; }`,
+        `@media (min-width: 768px) {`,
+        `  body { padding-left: ${side(w.wide)} !important; padding-right: ${side(w.wide)} !important; }`,
+        `}`
+      );
+    }
+
+    if (p.paragraphs === "indented" && !own) {
+      // Book-style: no gap, a first-line indent — except where a paragraph
+      // opens the chapter or follows a heading or a break.
+      out.push(
+        `p { text-indent: 1.5em !important; margin-bottom: 0 !important; }`,
+        `p:first-child, h1 + p, h2 + p, h3 + p, h4 + p, h5 + p, h6 + p, hr + p, p.ream-heading, p.ream-heading + p { text-indent: 0 !important; }`
+      );
+    }
+
+    if (p.justify && !own) {
+      out.push(`body, p, li, blockquote { text-align: justify !important; }`);
+    }
+
+    if (p.hyphenate) {
+      out.push(
+        `body, p, li, blockquote { -webkit-hyphens: auto !important; hyphens: auto !important; }`,
+        `h1, h2, h3, h4, h5, h6, p.ream-heading { -webkit-hyphens: manual !important; hyphens: manual !important; }`
+      );
+    }
   }
 
-  if (p.spacing !== DEFAULTS.spacing) {
-    const lh = SPACINGS[p.spacing];
-    out.push(`body, p, div, span, li, td, th, blockquote { line-height: ${lh} !important; }`);
-  }
-
-  if (p.theme === "light") {
-    const c = LIGHT;
-    out.push(
-      // `html:root` outranks the rendition's critical dark background rule.
-      `html:root, html:root body { background: ${c.page} !important; }`,
-      `body, p, div, span, li, td, th, blockquote { color: ${c.text} !important; }`,
-      // Dark ink on paper reads thinner than light on dark: one weight up.
-      `body, p { font-weight: 400 !important; }`,
-      `h1, h2, h3, h4, h5, h6, p.ream-heading { color: ${c.heading} !important; }`,
-      `a { color: ${c.link} !important; }`,
-      `hr { border-top-color: ${c.rule} !important; }`,
-      `::selection { background: ${c.selection}; color: ${c.heading}; }`,
-      `.chapter-end__label { color: ${c.label} !important; }`,
-      `.chapter-end__label::before, .chapter-end__label::after { background: ${c.rule} !important; }`,
-      `.chapter-end .cn-card { border-color: ${c.cardBorder} !important; }`,
-      `.chapter-end .cn-card:hover { background: ${c.cardHover} !important; border-color: ${c.rule} !important; }`,
-      `.chapter-end .cn-card:active { background: ${c.cardHover} !important; }`,
-      `.chapter-end .cn-card__kicker { color: ${c.kicker} !important; }`,
-      `.chapter-end .cn-card__num { color: ${c.num} !important; }`,
-      `.chapter-end .cn-card__title { color: ${c.heading} !important; }`,
-      `.chapter-end .cn-card__chev { color: ${c.chev} !important; }`,
-      `.chapter-end .cn-card:hover .cn-card__chev { color: ${c.link} !important; }`,
-      `.chapter-end .vol-boundary__lead, .chapter-end .vol-boundary__back { color: ${c.lead} !important; }`,
-      `.chapter-end .vol-boundary__back:hover { color: ${c.heading} !important; }`,
-      `.chapter-end .vol-boundary__go, .chapter-end .vol-boundary__go:hover { background: ${c.link} !important; color: #fff !important; }`
-    );
-  }
+  if (p.theme !== DEFAULTS.theme) out.push(...colorCss(PALETTES[p.theme]));
 
   return out.join("\n");
+}
+
+function colorCss(c) {
+  return [
+    // `html:root` outranks the rendition's critical dark background rule.
+    `html:root, html:root body { background: ${c.page} !important; }`,
+    `${TEXT} { color: ${c.text} !important; }`,
+    `${HEADINGS} { color: ${c.heading} !important; }`,
+    `a { color: ${c.link} !important; }`,
+    `hr { border-top-color: ${c.rule} !important; }`,
+    `::selection { background: ${c.selection}; color: ${c.heading}; }`,
+    `.chapter-end__label { color: ${c.label} !important; }`,
+    `.chapter-end__label::before, .chapter-end__label::after { background: ${c.rule} !important; }`,
+    `.chapter-end .cn-card { border-color: ${c.cardBorder} !important; }`,
+    `.chapter-end .cn-card:hover { background: ${c.cardHover} !important; border-color: ${c.rule} !important; }`,
+    `.chapter-end .cn-card:active { background: ${c.cardHover} !important; }`,
+    `.chapter-end .cn-card__kicker { color: ${c.kicker} !important; }`,
+    `.chapter-end .cn-card__num { color: ${c.num} !important; }`,
+    `.chapter-end .cn-card__title { color: ${c.heading} !important; }`,
+    `.chapter-end .cn-card__chev { color: ${c.chev} !important; }`,
+    `.chapter-end .cn-card:hover .cn-card__chev { color: ${c.link} !important; }`,
+    `.chapter-end .vol-boundary__lead, .chapter-end .vol-boundary__back { color: ${c.lead} !important; }`,
+    `.chapter-end .vol-boundary__back:hover { color: ${c.heading} !important; }`,
+    `.chapter-end .vol-boundary__go, .chapter-end .vol-boundary__go:hover { background: ${c.link} !important; color: ${c.goText} !important; }`,
+  ];
 }

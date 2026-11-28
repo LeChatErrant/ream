@@ -17,14 +17,29 @@ Everything runs locally in the browser — no book ever leaves your device.
   Pinch or double-tap to zoom (Ctrl/⌘ + scroll, double-click or + / − / 0 on a
   computer; kept per book),
   links on the page work, and an opt-in **Dark pages** switch in the drawer
-  redraws the pages in the reader's colours (`src/pdf.js`, `src/lib/pdf.js`)
+  redraws the pages in the reading theme's colours (`src/pdf.js`, `src/lib/pdf.js`)
 - Chapters menu (drawer) — jump to any chapter, current one highlighted
-- **Text & theme** (EPUBs) — *switched off for now* (`READER_SETTINGS = false`
-  in `src/lib/reader-prefs.js`) while a fuller v2 is designed. When on, the top
-  bar's `Aa` opens text size (80–170 %), line spacing (compact / normal /
-  relaxed) and a dark / light page; the defaults are the original look and add
-  nothing, and your place in the text holds while you change them
-  (`src/readerprefs.js`)
+- **Reading settings** — the Library header's settings button opens a
+  full-screen Settings page, with a live preview of the page (the reader's own
+  theme and styles, at real size, in a frame like the reader's) pinned above
+  the list, or beside it on a desktop. One look for every book:
+  - **Theme** — Dark (the original), Sepia, Light or Black (OLED); while
+    reading, the reader's bars, background and menu mark follow the page
+  - **Text** — typeface (Georgia, Spectral, Merriweather, Literata, Inter,
+    Atkinson Hyperlegible as "Legible", all bundled for offline use), size
+    (80–170 %), weight (light / regular / bold), line spacing
+  - **Page** — width (narrow / normal / wide), spaced or indented paragraphs,
+    justify, hyphenate, and *keep the book's own formatting* (its typeface,
+    alignment, indents and spacing; colours and size still apply)
+  - **PDF** — pages as printed or in the theme's colours (the drawer's Dark
+    pages switch is the same setting)
+  - **Screen** — keep the screen awake for 2, 5 or 10 minutes after the last
+    scroll or tap, or always
+
+  The defaults are the original look and add no CSS at all; a saved reading
+  spot only reuses its exact pixel offset in the layout it was saved in
+  (`src/settings.js`, `src/readerprefs.js`, `src/lib/reader-prefs.js`;
+  `READER_SETTINGS` turns it all off)
 - One chapter per view, with an end-of-chapter Previous/Next block
 - Phone reading chrome: a permanent top bar (menu · title · chapter tools) and
   a bottom bar (‹ Previous · ⤒ top · ⤓ end · Next ›, its top edge filling with
@@ -47,6 +62,7 @@ Everything runs locally in the browser — no book ever leaves your device.
 - Installable, fully offline PWA (service worker via `vite-plugin-pwa`)
 - Asks the browser to keep the library's storage persistent, and keeps the
   screen awake while you read — released after 5 minutes without a scroll or tap
+  (2 / 5 / 10 minutes or always, in Settings)
 - Designed for the phone, with a full tablet / desktop layout (see below)
 - **Soul Sea** (Shadow Slave only) — Sunny's Memories, Echoes, Shadows, Attributes
   and Aspect as of where you are, in the book's own words (`scripts/soul-sea/`)
@@ -56,6 +72,8 @@ Everything runs locally in the browser — no book ever leaves your device.
 The phone design is the reference; wider screens get their own arrangement of
 the same pieces (`src/wide.css`, two tiers: ≥ 640 px tablet, ≥ 1024 px desktop):
 
+- **Settings** — two panes: the list on one side, the preview filling the
+  other at the reader's full width.
 - **Library** — a centred shelf with as many cover columns as fit, the search
   field always in the header (`/` focuses it), and a drop-anywhere import target.
   Right-click is the long-press: on a series it opens its menu, on a book it
@@ -98,7 +116,7 @@ npm run build    # static site + service worker in dist/
 npm run preview  # serve the built site locally
 ```
 
-`dist/` is a plain static bundle: HTML, JS, CSS, the Merriweather fonts, and a
+`dist/` is a plain static bundle: HTML, JS, CSS, the reading fonts, and a
 Workbox service worker that precaches the whole app shell.
 
 ## Put it on your phone (offline app)
@@ -149,14 +167,19 @@ one concern:
 - `src/chapters.js` — chapters screen + shared chapter-preview component
 - `src/reader.js` — reading surface, drawer, resume, chapter-nav injection
 - `src/readbar.js` — the phone's auto-hiding bottom bar (chapter steps, top / end)
-- `src/readerprefs.js` — the `Aa` panel: text size, line spacing, light page (EPUBs)
+- `src/settings.js` — the Settings screen (from the Library) and its live preview
+- `src/readerprefs.js` — the reading settings applied to the reader: theme +
+  override CSS per chapter, chrome colours, layout key, keeping your place
 - `src/pwa.js` — install prompt + service-worker update banner
 - `src/device.js` — persistent-storage request + reading wake lock
-- `src/lib/` — pure, unit-tested helpers (`text`, `chapters`, `format` math)
+- `src/lib/` — pure, unit-tested helpers (`text`, `chapters`, `format` math,
+  `reader-prefs`: the reading settings → CSS)
 - `src/style.css` — app chrome (top bar, drawer, landing) — the phone design
 - `src/wide.css` — tablet / desktop layer on top of it (min-width queries only)
-- `src/reader-theme.css` — the Webnovel-dark theme injected into each chapter
-- `public/fonts/` — Merriweather (OFL) static faces
+- `src/reader-theme.css` — the dark reading theme injected into each chapter
+  (and every typeface's `@font-face`)
+- `public/fonts/` — the reading typefaces as woff2, latin + latin-ext (all OFL):
+  Spectral, Merriweather, Literata, Inter, Atkinson Hyperlegible Next
 - `scripts/fetch-seed.mjs` — downloads the dev-seed books into `public/seed/`
 - `vite.config.js` — Vite + PWA (service worker, manifest) config
 
@@ -173,7 +196,7 @@ npm run check     # all of the above, as CI runs them
 The end-to-end suite (`e2e/`) builds the app, serves it with `vite preview`
 and drives it like a reader would: importing good and broken files, reading,
 chapter navigation, resuming after a reload or a closed tab, series, PDFs,
-stats, and the service worker (offline reading, the update banner). The books
+stats, the reading settings, and the service worker (offline reading, the update banner). The books
 it imports are generated on the fly by `e2e/fixtures/make.mjs`. Any error the
 page logs fails the test. First run: `npx playwright install chromium`.
 
