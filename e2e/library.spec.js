@@ -1,22 +1,4 @@
-import {
-  test,
-  expect,
-  openApp,
-  importBook,
-  importBooks,
-  tiles,
-  tile,
-  recordMarkFrames,
-  markFrames,
-  markNow,
-  LOGO,
-} from "./helpers.js";
-
-const atRest = (mark) =>
-  !mark.moment &&
-  mark.bars.every((b) => b.op === 1) &&
-  mark.bars.map((b) => b.w).join() === LOGO.widths.join() &&
-  mark.bars[4].fill === LOGO.lit;
+import { test, expect, openApp, importBook, importBooks, tiles, tile } from "./helpers.js";
 
 test.describe("library", () => {
   test("starts empty, with the version in the footer", async ({ page }) => {
@@ -24,36 +6,6 @@ test.describe("library", () => {
     await expect(page.locator(".empty__title")).toHaveText("No books yet");
     await expect(page.locator("#app-version")).toHaveText(/^\d+\.\d+\.\d+ · \w+$/);
     await expect(tiles(page)).toHaveCount(0);
-  });
-
-  test("opens with the logo already at rest, no launch animation", async ({ page }) => {
-    await recordMarkFrames(page);
-    await openApp(page);
-    // Android's splash already shows the big logo; the header's must not rebuild after it.
-    const frames = await markFrames(page, "lib-mark");
-    expect(frames.length).toBeGreaterThan(0);
-    expect(frames.every(atRest)).toBe(true);
-  });
-
-  test("the logo draws in while books import", async ({ page }) => {
-    await recordMarkFrames(page);
-    await openApp(page);
-    await expect.poll(async () => (await markNow(page, "lib-mark")).moment).toBe("");
-    await importBooks(page, "basic.epub", "long.epub");
-    await expect(tiles(page)).toHaveCount(2);
-    await expect.poll(async () => atRest(await markNow(page, "lib-mark"))).toBe(true);
-    const drawn = (f) => f.bars.reduce((n, b) => n + b.op * b.w, 0);
-    const imp = (await markFrames(page, "lib-mark")).filter((f) => f.moment === "import");
-    expect(imp.length).toBeGreaterThan(3);
-    // Drawn in as it goes: partly drawn frames, never less than before until it's done.
-    expect(
-      imp.some((f) => drawn(f) > 0 && drawn(f) < drawn({ bars: LOGO.widths.map((w) => ({ w, op: 1 })) }))
-    ).toBe(true);
-    // The bottom line draws in dim, and lights only once the books are in.
-    const dim = imp.findIndex((f) => f.bars[4].op === 1 && f.bars[4].fill !== LOGO.lit);
-    const lit = imp.findIndex((f) => f.bars[4].op === 1 && f.bars[4].fill === LOGO.lit);
-    expect(dim).toBeGreaterThanOrEqual(0);
-    expect(lit).toBeGreaterThan(dim);
   });
 
   test("imports an EPUB with its title, cover and chapter count", async ({ page }) => {

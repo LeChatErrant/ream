@@ -10,10 +10,6 @@ import {
   scrollChapter,
   leaveReader,
   openDrawer,
-  recordMarkFrames,
-  markFrames,
-  markNow,
-  LOGO,
 } from "./helpers.js";
 
 const scroller = (page) => page.locator("#viewer .epub-container");
@@ -114,38 +110,6 @@ test.describe("reader", () => {
     await expect(chapterTitle(page)).toHaveText("Chapter 3");
     await step(page, -1);
     await expect(chapterTitle(page)).toHaveText("Chapter 2");
-  });
-
-  test("the menu mark lights up when a chapter is read, and rolls onto the next", async ({
-    page,
-    allowedErrors,
-  }) => {
-    // The frame recorder is an init script, which the sandboxed chapter iframe refuses.
-    allowedErrors.push(/Blocked script execution in 'about:srcdoc'/);
-    await recordMarkFrames(page);
-    await openApp(page);
-    await importBook(page, "long.epub", "Long Road");
-    await startReading(page, "Long Road");
-    await expect(chapterTitle(page)).toHaveText("Chapter 1");
-    const moments = async () => new Set((await markFrames(page, "reader-mark")).map((f) => f.moment));
-
-    // Read to the end: a wave of light runs up the stack.
-    await scrollChapter(page, 0.5);
-    await scrollChapter(page, 1);
-    await expect.poll(async () => (await moments()).has("done")).toBe(true);
-
-    // The next chapter: the stack rolls forward and lands on the logo (its top).
-    await step(page, 1);
-    await expect(chapterTitle(page)).toHaveText("Chapter 2");
-    await expect.poll(async () => (await moments()).has("chapter")).toBe(true);
-    await expect
-      .poll(async () => {
-        const m = await markNow(page, "reader-mark");
-        return (
-          !m.moment && m.bars.map((b) => b.w).join() === LOGO.widths.join() && m.bars[4].fill === LOGO.lit
-        );
-      })
-      .toBe(true);
   });
 
   test("jumps to a chapter from the drawer", async ({ page }) => {

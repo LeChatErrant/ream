@@ -18,7 +18,6 @@ import { seriesVolumes } from "./reading.js";
 import { showSuggestSheet, showActionSheet, showConfirmSheet, showNoticeSheet } from "./sheets.js";
 import { renderCurrentRoute } from "./router.js";
 import { refreshChapterNav } from "./reader.js";
-import { importProgress, importDone } from "./brand.js";
 
 // -------------------------------------------------------------------------
 // Epub parsing on import — title, author, cover blob, chapter list.
@@ -77,13 +76,11 @@ export async function chaptersWithSpine(b, toc, known = []) {
   return fillSpineGaps(toc, spine);
 }
 
-async function parseEpub(buffer, filename, onProgress = () => {}) {
+async function parseEpub(buffer, filename) {
   const b = await openEpub(buffer);
-  onProgress(0.35);
   const meta = await b.loaded.metadata.catch(() => ({}));
   const nav = await b.loaded.navigation.catch(() => ({ toc: [] }));
   const chapters = await chaptersWithSpine(b, flatten(nav.toc));
-  onProgress(0.7);
   const spineCount = b.spine?.spineItems?.length || chapters.length || 1;
   const subjects = await parseSubjects(b);
   let coverBlob = null;
@@ -93,7 +90,6 @@ async function parseEpub(buffer, filename, onProgress = () => {}) {
   } catch {
     /* no cover */
   }
-  onProgress(0.85);
   const title = cleanTitle(meta.title || filename.replace(/\.epub$/i, ""));
   const author = cleanAuthor(meta.creator);
   const clean = (v) => (v || "").trim();
@@ -124,14 +120,10 @@ const isPdfFile = (buffer, filename) =>
   /\.pdf$/i.test(filename) ||
   (!/\.epub$/i.test(filename) && new TextDecoder().decode(new Uint8Array(buffer, 0, Math.min(1024, buffer.byteLength))).includes("%PDF"));
 
-// `onProgress(f)` hears how far along (0–1) the book is, for the Ream mark.
-export async function createBook(buffer, filename, { seriesId = null, onProgress = () => {} } = {}) {
+export async function createBook(buffer, filename, { seriesId = null } = {}) {
   const pdf = isPdfFile(buffer, filename);
   // PDF.js loads only when a PDF is actually imported.
-  const parsed = pdf
-    ? await (await import("./pdf.js")).parsePdf(buffer, filename)
-    : await parseEpub(buffer, filename, onProgress);
-  onProgress(0.92);
+  const parsed = pdf ? await (await import("./pdf.js")).parsePdf(buffer, filename) : await parseEpub(buffer, filename);
   const book = {
     id: uid(),
     ...parsed,
@@ -144,7 +136,6 @@ export async function createBook(buffer, filename, { seriesId = null, onProgress
   // Stored first, shown second: a write that fails (storage full) must not leave
   // a book on the shelf that is gone at the next launch.
   await dbPut("books", book);
-  onProgress(1);
   books.push(book);
   return book;
 }
@@ -187,13 +178,9 @@ export async function importFiles(fileList) {
   try {
     for (const [i, file] of files.entries()) {
       showBusy(files.length > 1 ? `Importing ${i + 1} of ${files.length}…` : `Importing “${file.name}”…`);
-      // The Library's Ream mark draws in as the batch goes (brand.js).
-      const onProgress = (f) => importProgress((i + Math.max(0.05, f)) / files.length);
-      onProgress(0);
       try {
         const buffer = await file.arrayBuffer();
-        onProgress(0.15);
-        const book = await createBook(buffer, file.name, { seriesId: intoSeriesId, onProgress });
+        const book = await createBook(buffer, file.name, { seriesId: intoSeriesId });
         added.push(book);
       } catch (err) {
         console.warn("Could not import", file.name, err);
@@ -202,7 +189,6 @@ export async function importFiles(fileList) {
     }
   } finally {
     hideBusy();
-    importDone();
   }
   // What went wrong, said once for the whole batch — after the shelf shows
   // what did make it in, and before any grouping suggestion.
@@ -372,7 +358,6 @@ async function confirmAndSeed() {
   } finally {
     seeding = false;
     hideBusy();
-    importDone();
   }
 }
 
@@ -440,10 +425,8 @@ async function seedDemoLibrary() {
   const rows = []; // { entry, book }
   for (const [i, entry] of entries.entries()) {
     showBusy(`Seeding demo library… ${i + 1} / ${entries.length}`);
-    const onProgress = (f) => importProgress((i + Math.max(0.05, f)) / entries.length);
-    onProgress(0);
     const buffer = await (await fetch("./seed/" + entry.file)).arrayBuffer();
-    const book = await createBook(buffer, entry.file, { onProgress });
+    const book = await createBook(buffer, entry.file);
     book.seeded = true;
     if (entry.noCover) book.coverBlob = null;
     await dbPut("books", book);
