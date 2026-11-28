@@ -357,3 +357,34 @@ function colorCss(c) {
     `.chapter-end .vol-boundary__go, .chapter-end .vol-boundary__go:hover { background: ${c.link} !important; color: ${c.goText} !important; }`,
   ];
 }
+
+// ---- How a PDF's pages are laid out ----------------------------------------
+// Kept with the other UI prefs as ui.pdfView (undefined at the defaults, which
+// are exactly how PDFs always read): trim each page's blank margins, the
+// "fitted" scale a page opens at (and that zoom 1, a double tap back out and
+// the 0 key return to), and the space around the pages. src/pdf.js lays the
+// pages out from it; the page colours stay in ui.pdfPages.
+export const PDF_FITS = ["width", "page"];
+// Space around the pages, in CSS px: between two pages (`gap`), above the
+// first (`top`), and beside a fitted page — on a phone (< 640px) / wider.
+// "small" is the gutter PDFs always had.
+export const PDF_GAPS = {
+  none: { gap: 0, top: 0, side: [0, 0] },
+  small: { gap: 10, top: 8, side: [6, 24] },
+  large: { gap: 28, top: 20, side: [14, 40] },
+};
+export const PDF_VIEW_DEFAULTS = Object.freeze({ trim: false, fit: "width", gap: "small" });
+
+export function normalizePdfView(raw) {
+  const v = raw && typeof raw === "object" ? raw : {};
+  const D = PDF_VIEW_DEFAULTS;
+  return {
+    trim: v.trim === true,
+    fit: PDF_FITS.includes(v.fit) ? v.fit : D.fit,
+    gap: Object.hasOwn(PDF_GAPS, v.gap) ? v.gap : D.gap,
+  };
+}
+export const isDefaultPdfView = (v) => {
+  const n = normalizePdfView(v);
+  return Object.keys(PDF_VIEW_DEFAULTS).every((k) => n[k] === PDF_VIEW_DEFAULTS[k]);
+};

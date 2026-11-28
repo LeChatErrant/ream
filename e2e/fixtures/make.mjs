@@ -162,14 +162,24 @@ export function makePdf({
   title = "Test PDF",
   pages = ["Page one", "Page two", "Page three"],
   outline = true,
+  // Lines of body text under each page's title (set in a column with wide
+  // margins, as a book's would be).
+  lines = 0,
 } = {}) {
   const objs = []; // index = object number - 1
   const add = (s) => objs.push(s) && objs.length;
   const catalog = add(null);
   const pagesObj = add(null);
   const font = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
-  const pageIds = pages.map((text) => {
-    const stream = `BT /F1 24 Tf 72 720 Td (${text}) Tj ET`;
+  const pageIds = pages.map((text, p) => {
+    const body = Array.from(
+      { length: lines },
+      (_, i) =>
+        `BT /F1 11 Tf 108 ${680 - i * 14} Td (Page ${p + 1}, line ${i + 1}: the lamplighter walked on.) Tj ET`
+    );
+    const stream = [`BT /F1 ${lines ? 11 : 24} Tf ${lines ? 108 : 72} 720 Td (${text}) Tj ET`, ...body].join(
+      "\n"
+    );
     const content = add(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
     return add(
       `<< /Type /Page /Parent ${pagesObj} 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 ${font} 0 R >> >> /Contents ${content} 0 R >>`
@@ -265,6 +275,16 @@ export async function writeFixtures() {
     })
   );
   w("text.pdf", makePdf({ title: "Printed Matter", pages: ["Opening", "Middle", "Closing"] }));
+  // Six pages of text, one chapter: for the page view (trim, fit, spacing).
+  w(
+    "pages.pdf",
+    makePdf({
+      title: "Long Pages",
+      pages: ["One", "Two", "Three", "Four", "Five", "Six"],
+      outline: false,
+      lines: 36,
+    })
+  );
 
   // Broken inputs: none of these may hang or wedge the app.
   w("empty.epub", Buffer.alloc(0));

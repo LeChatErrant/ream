@@ -20,28 +20,45 @@ Everything runs locally in the browser — no book ever leaves your device.
   redraws the pages in the reading theme's colours (`src/pdf.js`, `src/lib/pdf.js`)
 - Chapters menu (drawer) — jump to any chapter, current one highlighted
 - **Reading settings** — the Library header's settings button opens a
-  full-screen Settings page, with a live preview of the page (the reader's own
-  theme and styles, at real size, in a frame like the reader's) pinned above
-  the list, or beside it on a desktop. One look for every book:
-  - **Theme** — Dark (the original), Sepia, Light or Black (OLED); while
-    reading, the reader's bars, background and menu mark follow the page
-  - **Text** — typeface (Georgia, Spectral, Merriweather, Literata, Inter,
-    Atkinson Hyperlegible as "Legible", all bundled for offline use, or the
-    device's own System face), size (80–170 %), weight (light / regular /
-    bold; Light is disabled for faces without a light cut), line spacing
-  - **Page** — width (narrow / normal / wide), spaced or indented paragraphs,
-    justify, hyphenate, and *keep the book's own formatting* (its typeface,
-    alignment, indents and spacing; colours and size still apply)
-  - **PDF** — pages as printed or in the theme's colours (the drawer's Dark
-    pages switch is the same setting)
-  - **Screen** — keep the screen awake for 2, 5 or 10 minutes after the last
-    scroll or tap, or always
+  full-screen Settings page in three tabs — **Books**, **PDF** and
+  **General** (the last one open is kept for the session). Books and PDF each
+  pin a live preview above the list (beside it on a desktop); General is the
+  list alone. One look for every book:
+  - **Books** — the preview is the reader's own page (its theme and styles, at
+    real size, in a frame like the reader's)
+    - **Theme** — Dark (the original), Sepia, Light or Black (OLED); while
+      reading, the reader's bars, background and menu mark follow the page
+    - **Text** — typeface (Georgia, Spectral, Merriweather, Literata, Inter,
+      Atkinson Hyperlegible as "Legible", all bundled for offline use, or the
+      device's own System face), size (80–170 %), weight (light / regular /
+      bold; Light is disabled for faces without a light cut), line spacing
+    - **Page** — width (narrow / normal / wide), spaced or indented
+      paragraphs, justify, hyphenate, and *keep the book's own formatting*
+      (its typeface, alignment, indents and spacing; colours and size still
+      apply)
+  - **PDF** — the preview is the reader's own PDF renderer drawing a two-page
+    sample PDF typeset in code (`src/lib/sample-pdf.js`, so it works offline),
+    held at the boundary between its pages
+    - **Page colours** — as printed or in the theme's colours (the drawer's
+      Dark pages switch is the same setting; the theme followed is the Books
+      tab's, shown with a link there)
+    - **Trim margins** — hides the pages' blank margins so the text fills the
+      width: the printed area is found by drawing pages small, one steady crop
+      is worked out for odd and for even pages from a spread of sample pages,
+      and a page is only ever widened past it, never cut (`src/lib/pdf-view.js`)
+    - **Open at** — fit width, or fit page (the whole page in view); it sets
+      the "fitted" size a double tap or the 0 key return to, while a pinch's
+      zoom is kept per book as before
+    - **Space between pages** — none, small (the original) or large
+  - **General** — app-wide: keep the screen awake for 2, 5 or 10 minutes
+    after the last scroll or tap, or always
 
-  The bar's **Reset** brings back Ream's own look in one tap (it turns into
-  **Undo** until the next change).
+  The bar's **Reset** brings back Ream's own everything, every tab, in one
+  tap (it turns into **Undo** until the next change).
 
-  The defaults are the original look and add no CSS at all; a saved reading
-  spot only reuses its exact pixel offset in the layout it was saved in
+  The defaults are the original look and behaviour and add no CSS at all; a
+  saved reading spot only reuses its exact pixel offset in the layout it was
+  saved in (a PDF's page-and-fraction spot is the same line trimmed or not)
   (`src/settings.js`, `src/readerprefs.js`, `src/lib/reader-prefs.js`;
   `READER_SETTINGS` turns it all off)
 - One chapter per view, with an end-of-chapter Previous/Next block
@@ -171,13 +188,14 @@ one concern:
 - `src/chapters.js` — chapters screen + shared chapter-preview component
 - `src/reader.js` — reading surface, drawer, resume, chapter-nav injection
 - `src/readbar.js` — the phone's auto-hiding bottom bar (chapter steps, top / end)
-- `src/settings.js` — the Settings screen (from the Library) and its live preview
+- `src/settings.js` — the Settings screen (from the Library): its tabs and live previews
 - `src/readerprefs.js` — the reading settings applied to the reader: theme +
   override CSS per chapter, chrome colours, layout key, keeping your place
 - `src/pwa.js` — install prompt + service-worker update banner
 - `src/device.js` — persistent-storage request + reading wake lock
 - `src/lib/` — pure, unit-tested helpers (`text`, `chapters`, `format` math,
-  `reader-prefs`: the reading settings → CSS)
+  `reader-prefs`: the reading settings → CSS, `pdf-view`: a PDF's trim / fit
+  maths, `sample-pdf`: the Settings preview's PDF)
 - `src/style.css` — app chrome (top bar, drawer, landing) — the phone design
 - `src/wide.css` — tablet / desktop layer on top of it (min-width queries only)
 - `src/reader-theme.css` — the dark reading theme injected into each chapter

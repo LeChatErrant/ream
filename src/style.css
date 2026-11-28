@@ -955,10 +955,13 @@ html { -webkit-tap-highlight-color: transparent; }
   gap: 10px;
   padding-top: 8px;
 }
-.pdf-page { position: relative; flex: none; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
+.pdf-page { position: relative; flex: none; overflow: hidden; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
 .pdf-dark .pdf-page { background: var(--pdf-page, #23262f); box-shadow: none; }
-.pdf-page canvas { display: block; width: 100%; height: 100%; }
-.pdf-link { position: absolute; z-index: 1; border-radius: 2px; -webkit-tap-highlight-color: rgba(154, 166, 201, 0.25); }
+.pdf-page canvas { position: absolute; left: 0; top: 0; display: block; width: 100%; height: 100%; }
+/* The whole page, of which the box shows the part kept when trimming; what
+   lies over the page (its links) is placed on it. */
+.pdf-sheet { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+.pdf-link { position: absolute; z-index: 1; border-radius: 2px; pointer-events: auto; -webkit-tap-highlight-color: rgba(154, 166, 201, 0.25); }
 .pdf-link:hover { background: rgba(154, 166, 201, 0.12); }
 /* The end-of-chapter card's document, kept in view when a zoomed page is
    panned sideways. */
@@ -2703,6 +2706,42 @@ button.st-cal__day { cursor: pointer; -webkit-tap-highlight-color: transparent; 
 .set-bar__end { display: flex; justify-content: flex-end; }
 .set-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
+/* The tabs — Books · PDF · General — the segmented look of the controls
+   below, a step quieter: one row under the bar, centred. */
+.set-tabs-wrap { flex: none; padding: 0 16px 10px; background: var(--page); }
+.set-tabs {
+  display: flex;
+  gap: 3px;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 3px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.set-tab {
+  appearance: none;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 36px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-muted);
+  font: 500 13.5px var(--font-ui);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.set-tab.is-on { background: var(--pill); color: var(--text-primary); }
+@media (hover: hover) {
+  .set-tab:not(.is-on):hover { background: var(--row-current); color: var(--text-secondary); }
+}
+.set-tab:focus-visible { outline: 2px solid var(--text-muted); outline-offset: 2px; }
+/* Each tab shows its own preview; General has none (the list gets it all). */
+.set-body:not([data-tab="books"]) .set-preview--books,
+.set-body:not([data-tab="pdf"]) .set-preview--pdf,
+.set-body[data-tab="general"] .set-preview { display: none; }
+
 /* The preview: the reader's page at real size, a window onto its top — laid
    on a darker ground as a card of its own, so it never reads as part of the
    settings around it. --pv-page: the theme's page colour (settings.js). */
@@ -2723,6 +2762,11 @@ button.st-cal__day { cursor: pointer; -webkit-tap-highlight-color: transparent; 
   transition: background 0.2s;
 }
 .set-preview__frame { display: block; width: 100%; height: 100%; border: 0; }
+/* The PDF preview: the reader's own PDF view (src/pdf.js), held still at the
+   boundary between two pages — a picture, not a page to read. */
+.set-pdf-host { position: absolute; inset: 0; pointer-events: none; }
+.set-pdf-host .pdf-container { scrollbar-width: none; }
+.set-pdf-host .pdf-container::-webkit-scrollbar { display: none; }
 /* The text runs on past the window. */
 .set-preview__fade {
   position: absolute;
@@ -2910,6 +2954,27 @@ button.st-cal__day { cursor: pointer; -webkit-tap-highlight-color: transparent; 
   .set-theme:not(.is-on):hover .set-theme__page { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 0 0 2px var(--page), 0 0 0 4px var(--dashed); }
 }
 .set-seg__opt:not(:disabled):active, .set-stepper__btn:not(:disabled):active { background: var(--row-current); }
+
+/* PDF: the theme the pages follow (it's the Books tab's), and the way there. */
+.set-row--theme { min-height: 50px; padding: 6px 6px 6px 14px; }
+.set-themeline { display: flex; align-items: center; gap: 10px; min-width: 0; font: 400 13.5px var(--font-ui); color: var(--text-muted); }
+.set-themeline b { font-weight: 500; color: var(--text-secondary); }
+.set-themeline__swatch { flex: none; width: 20px; height: 20px; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14); }
+.set-link {
+  appearance: none;
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--set-accent);
+  font: 500 13.5px var(--font-ui);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .set-link:hover { background: var(--surface-alt); }
+}
+.set-link:focus-visible { outline: 2px solid var(--text-muted); outline-offset: 2px; }
 
 /* The bar's Reset (Undo right after one): a quiet text button, dimmed while
    everything is already Ream's own. */

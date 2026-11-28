@@ -142,6 +142,7 @@ test.describe("settings", () => {
   test("PDF page colours and the drawer's Dark pages are one setting", async ({ page }) => {
     await openApp(page);
     await openSettings(page);
+    await page.getByRole("tab", { name: "PDF" }).click();
     await page.getByRole("radio", { name: "In the theme’s colours" }).click();
     await page.goBack();
     await importBook(page, "text.pdf", "Printed Matter");
@@ -156,6 +157,236 @@ test.describe("settings", () => {
     await expect(page.locator("#viewer .pdf-container")).not.toHaveClass(/pdf-dark/);
     await leaveReader(page);
     await openSettings(page);
+    // The PDF tab is still the one open (kept for the session).
+    await expect(page.getByRole("tab", { name: "PDF" })).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("radio", { name: "As printed" })).toHaveAttribute("aria-checked", "true");
+  });
+});
+
+// ---- Tabs, the PDF page view, Reset ----------------------------------------
+const tab = (page, name) => page.getByRole("tab", { name });
+const pdfPreview = (page) => page.locator(".set-preview--pdf");
+const box = (loc) => loc.evaluate((e) => e.getBoundingClientRect().toJSON());
+
+/** The PDF pages on screen (the reader's, or the Settings preview's). */
+function pdfPages(page, scope) {
+  const at = (n) => page.locator(`${scope} .pdf-page[data-page="${n}"]`);
+  return {
+    at,
+    /** Height / width of page n's box. */
+    shape: async (n) => {
+      const b = await box(at(n));
+      return b.height / b.width;
+    },
+    /** The space between pages n and n + 1. */
+    gap: async (n) => (await box(at(n + 1))).top - (await box(at(n))).bottom,
+    container: page.locator(`${scope} .pdf-container`),
+  };
+}
+
+/**
+ * Where the top of the reader's screen is: the page there and how far down the
+ * WHOLE page (its sheet — the page untrimmed), measured from the screen itself.
+ */
+const readerSpot = (page) =>
+  page.evaluate(() => {
+    const c = document.querySelector("#viewer .pdf-container");
+    const top = c.getBoundingClientRect().top;
+    for (const p of c.querySelectorAll(".pdf-page")) {
+      const r = p.getBoundingClientRect();
+      if (r.bottom > top + 1) {
+        const s = p.querySelector(".pdf-sheet").getBoundingClientRect();
+        return { page: Number(p.dataset.page), frac: (top - s.top) / s.height };
+      }
+    }
+    return null;
+  });
+
+async function openPdf(page) {
+  await startReading(page, "Long Pages");
+  await expect(page.locator("#viewer .pdf-page canvas").first()).toBeVisible({ timeout: 20_000 });
+}
+
+test.describe("settings tabs", () => {
+  test("Books, PDF and General each show their own list and preview", async ({ page }) => {
+    await openApp(page);
+    await openSettings(page);
+    // A fresh session opens on Books.
+    await expect(tab(page, "Books")).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tabpanel")).toHaveAttribute("aria-labelledby", "set-tab-books");
+    await expect(page.locator(".set-preview--books")).toBeVisible();
+    await expect(pdfPreview(page)).toBeHidden();
+    await expect(page.locator(".set-theme[aria-label='Sepia']")).toBeVisible();
+    await expect(page.getByRole("radiogroup", { name: "Keep the screen awake" })).toHaveCount(0);
+
+    // PDF: its settings, and a real PDF drawn by the reader's renderer — two
+    // pages, the boundary between them in view.
+    await tab(page, "PDF").click();
+    await expect(page.locator(".set-preview--books")).toBeHidden();
+    await expect(pdfPreview(page)).toBeVisible();
+    await expect(pdfPreview(page).locator(".pdf-page")).toHaveCount(2);
+    await expect(pdfPreview(page).locator(".pdf-page canvas").first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("switch", { name: /Trim margins/ })).toBeVisible();
+    await expect(page.locator(".set-theme")).toHaveCount(0);
+    // The theme line shows only while the pages take the theme's colours.
+    await expect(page.locator(".set-themeline")).toHaveCount(0);
+    await page.getByRole("radio", { name: "In the theme’s colours" }).click();
+    await expect(page.locator(".set-themeline")).toHaveText("Theme · Dark");
+    await page.getByRole("button", { name: /Change the theme/ }).click();
+    await expect(tab(page, "Books")).toHaveAttribute("aria-selected", "true");
+
+    // General: keep-awake, the list on its own.
+    await tab(page, "General").click();
+    await expect(page.getByRole("radiogroup", { name: "Keep the screen awake" })).toBeVisible();
+    await expect(page.locator(".set-preview--books")).toBeHidden();
+    await expect(pdfPreview(page)).toBeHidden();
+
+    // The arrow keys walk the tabs.
+    await tab(page, "General").focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(tab(page, "Books")).toHaveAttribute("aria-selected", "true");
+    await expect(tab(page, "Books")).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await expect(tab(page, "PDF")).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("End");
+    await expect(tab(page, "General")).toHaveAttribute("aria-selected", "true");
+    await expect(tab(page, "Books")).toHaveAttribute("tabindex", "-1");
+
+    // The last tab is kept for the session.
+    await page.goBack();
+    await openSettings(page);
+    await expect(tab(page, "General")).toHaveAttribute("aria-selected", "true");
+  });
+
+  test("the PDF preview follows every PDF setting", async ({ page }) => {
+    await openApp(page);
+    await openSettings(page);
+    await tab(page, "PDF").click();
+    const pv = pdfPages(page, ".set-preview--pdf");
+    await expect(pv.at(2).locator("canvas")).toBeVisible({ timeout: 20_000 });
+    // Today's look: the page as printed, today's gap.
+    const printed = await pv.shape(1);
+    expect(printed).toBeCloseTo(648 / 432, 1);
+    expect(await pv.gap(1)).toBeCloseTo(10, 0);
+    await expect(pv.container).not.toHaveClass(/pdf-dark/);
+
+    await page.getByRole("radio", { name: "In the theme’s colours" }).click();
+    await expect(pv.container).toHaveClass(/pdf-dark/);
+    // Trimmed, the margins go: a page of a different shape.
+    await page.getByRole("switch", { name: /Trim margins/ }).click();
+    await expect.poll(() => pv.shape(1)).not.toBeCloseTo(printed, 2);
+    await page.getByRole("radio", { name: "Large" }).click();
+    await expect.poll(() => pv.gap(1)).toBeCloseTo(28, 0);
+    await page.getByRole("radio", { name: "None" }).click();
+    await expect.poll(() => pv.gap(1)).toBeCloseTo(0, 0);
+    // Fit page: the whole page fits the preview's height.
+    await page.getByRole("radio", { name: "Fit page" }).click();
+    await expect
+      .poll(async () => (await box(pv.at(1))).height <= (await box(pv.container)).height + 1)
+      .toBe(true);
+  });
+
+  test("the PDF settings reach an open PDF, which keeps its place", async ({ page }) => {
+    await openApp(page);
+    await importBook(page, "pages.pdf", "Long Pages");
+    await openPdf(page);
+    const pdf = pdfPages(page, "#viewer");
+    const printed = await pdf.shape(1);
+    expect(printed).toBeCloseTo(792 / 612, 2);
+    expect(await pdf.gap(1)).toBeCloseTo(10, 0);
+
+    // Read to halfway down page 3.
+    await page.evaluate(() => {
+      const c = document.querySelector("#viewer .pdf-container");
+      const p = c.querySelector('.pdf-page[data-page="3"]');
+      c.scrollTop = p.offsetTop + p.offsetHeight / 2;
+    });
+    await expect.poll(async () => (await readerSpot(page))?.page).toBe(3);
+    const was = await readerSpot(page);
+    await page.waitForTimeout(600); // the spot is saved
+
+    // Trim, and more space between the pages.
+    await leaveReader(page);
+    await openSettings(page);
+    await tab(page, "PDF").click();
+    await page.getByRole("switch", { name: /Trim margins/ }).click();
+    await page.getByRole("radio", { name: "Large" }).click();
+    await page.goBack();
+    await openPdf(page);
+    await expect.poll(() => pdf.shape(1)).not.toBeCloseTo(printed, 2);
+    expect(await pdf.gap(1)).toBeCloseTo(28, 0);
+    // The same line of the same page is at the top of the screen.
+    await expect.poll(async () => (await readerSpot(page))?.page).toBe(3);
+    expect((await readerSpot(page)).frac).toBeCloseTo(was.frac, 2);
+    // The links and anything else over the page sit on its whole sheet,
+    // shifted by the trim.
+    const sheet = await box(pdf.at(3).locator(".pdf-sheet"));
+    const shown = await box(pdf.at(3));
+    expect(sheet.width).toBeGreaterThan(shown.width + 10);
+    expect(sheet.left).toBeLessThan(shown.left);
+
+    // Fit page: the whole (trimmed) page fits the screen's height.
+    await page.waitForTimeout(600);
+    await leaveReader(page);
+    await openSettings(page);
+    await page.getByRole("radio", { name: "Fit page" }).click();
+    await page.goBack();
+    await openPdf(page);
+    const screen = await box(pdf.container);
+    await expect.poll(async () => (await box(pdf.at(1))).height).toBeLessThanOrEqual(screen.height + 1);
+    await expect.poll(async () => (await readerSpot(page))?.page).toBe(3);
+    expect((await readerSpot(page)).frac).toBeCloseTo(was.frac, 2);
+
+    // And the colour switch in the drawer redraws without moving the page.
+    const top = await pdf.container.evaluate((c) => c.scrollTop);
+    await openDrawer(page);
+    await page.locator(".pdf-row__line").click();
+    await expect(pdf.container).toHaveClass(/pdf-dark/);
+    expect(await pdf.container.evaluate((c) => c.scrollTop)).toBe(top);
+  });
+
+  test("Reset brings back every tab's defaults, and Undo them all", async ({ page }) => {
+    await openApp(page);
+    await openSettings(page);
+    await page.locator(".set-theme[aria-label='Sepia']").click();
+    await tab(page, "PDF").click();
+    await page.getByRole("radio", { name: "In the theme’s colours" }).click();
+    await page.getByRole("switch", { name: /Trim margins/ }).click();
+    await page.getByRole("radio", { name: "Fit page" }).click();
+    await page.getByRole("radio", { name: "None" }).click();
+    await tab(page, "General").click();
+    await page.getByRole("radio", { name: "10 min" }).click();
+
+    await page.locator(".set-reset").click();
+    await expect(page.getByRole("radio", { name: "5 min" })).toHaveAttribute("aria-checked", "true");
+    await tab(page, "PDF").click();
+    await expect(page.getByRole("radio", { name: "As printed" })).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByRole("switch", { name: /Trim margins/ })).toHaveAttribute("aria-checked", "false");
+    await expect(page.getByRole("radio", { name: "Fit width" })).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByRole("radio", { name: "Small" })).toHaveAttribute("aria-checked", "true");
+    await tab(page, "Books").click();
+    await expect(page.locator(".set-theme[aria-label='Dark']")).toHaveAttribute("aria-checked", "true");
+    await expect(page.locator(".set-reset")).toHaveText("Undo");
+    // Nothing is left stored: the defaults are today's behaviour.
+    const stored = await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const req = indexedDB.open("webnovel-reader");
+          req.onsuccess = () => {
+            const get = req.result.transaction("kv").objectStore("kv").get("ui");
+            get.onsuccess = () => resolve(get.result);
+          };
+        })
+    );
+    for (const k of ["readerPrefs", "pdfPages", "pdfView", "keepAwake"]) expect(stored?.[k]).toBeUndefined();
+
+    await page.locator(".set-reset").click();
+    await expect(page.locator(".set-theme[aria-label='Sepia']")).toHaveAttribute("aria-checked", "true");
+    await tab(page, "PDF").click();
+    await expect(page.getByRole("switch", { name: /Trim margins/ })).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByRole("radio", { name: "Fit page" })).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByRole("radio", { name: "None" })).toHaveAttribute("aria-checked", "true");
+    await tab(page, "General").click();
+    await expect(page.getByRole("radio", { name: "10 min" })).toHaveAttribute("aria-checked", "true");
   });
 });

@@ -15,6 +15,10 @@ import {
   normalizeAwake,
   awakeMs,
   pdfPageColors,
+  PDF_VIEW_DEFAULTS,
+  PDF_GAPS,
+  normalizePdfView,
+  isDefaultPdfView,
 } from "../src/lib/reader-prefs.js";
 
 const THEME = readFileSync(new URL("../src/reader-theme.css", import.meta.url), "utf8");
@@ -263,5 +267,26 @@ describe("keep the screen awake", () => {
     expect(awakeMs("2")).toBe(2 * 60 * 1000);
     expect(awakeMs(10)).toBe(10 * 60 * 1000);
     expect(awakeMs("always")).toBe(Infinity);
+  });
+});
+
+describe("reader prefs: the PDF page view", () => {
+  it("defaults to how PDFs always read: untrimmed, fit width, today's gutter", () => {
+    expect(normalizePdfView(undefined)).toEqual(PDF_VIEW_DEFAULTS);
+    expect(PDF_VIEW_DEFAULTS).toEqual({ trim: false, fit: "width", gap: "small" });
+    expect(PDF_GAPS.small).toEqual({ gap: 10, top: 8, side: [6, 24] });
+    expect(isDefaultPdfView(undefined)).toBe(true);
+  });
+
+  it("cleans a stored view: anything unknown falls back", () => {
+    expect(normalizePdfView({ trim: "yes", fit: "zoom", gap: 7 })).toEqual(PDF_VIEW_DEFAULTS);
+    expect(normalizePdfView("junk")).toEqual(PDF_VIEW_DEFAULTS);
+    expect(normalizePdfView({ trim: true, fit: "page", gap: "none", extra: 1 })).toEqual({
+      trim: true,
+      fit: "page",
+      gap: "none",
+    });
+    expect(isDefaultPdfView({ gap: "large" })).toBe(false);
+    expect(isDefaultPdfView({ gap: "toString" })).toBe(true);
   });
 });
