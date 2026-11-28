@@ -42,7 +42,7 @@ import { renderLibrary, setLibFilter, exitSelection, isSelecting, confirmGroupin
 import { toggleDrawer, closeDrawer, goChapter, flushReadingPosition, handleReaderKey } from "./reader.js";
 import { mountReadbar } from "./readbar.js";
 import { importFiles, pickFiles, createBook } from "./import.js";
-import { mountBrandMarks, playLaunch } from "./brand.js";
+import { mountBrandMarks } from "./brand.js";
 import { ensurePersistentStorage } from "./device.js";
 import { loadStats, endSession } from "./stats.js";
 import { refreshStats } from "./statsview.js";
@@ -208,7 +208,6 @@ async function migrateLegacy() {
 (async function start() {
   collectRefs();
   mountBrandMarks();
-  playLaunch();
   wireEvents();
   try {
     await loadState();

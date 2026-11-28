@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { markBars, launchBars, doneBars, progressBars, rollTarget } from "../src/lib/ream-mark.js";
+import { markBars, doneBars, progressBars, rollTarget } from "../src/lib/ream-mark.js";
 
 const rest = markBars(0);
 const shown = (bars) => bars.filter((b) => b.opacity > 0);
@@ -8,17 +8,6 @@ const drawn = (bars) =>
   bars.map((b) => ({ ...b, y: +b.y.toFixed(2), w: +b.w.toFixed(2), opacity: +b.opacity.toFixed(3) }));
 
 describe("Ream mark moments", () => {
-  it("launch starts empty and ends on exactly the logo", () => {
-    expect(shown(launchBars(0))).toHaveLength(0);
-    expect(launchBars(1)).toEqual(rest);
-  });
-
-  it("launch stacks the lines in from the top, the bottom one lit last", () => {
-    const mid = launchBars(0.3);
-    expect(mid[0].opacity).toBeGreaterThan(mid[3].opacity);
-    expect(launchBars(0.7)[4].fill).not.toBe(rest[4].fill); // there, not lit yet
-  });
-
   it("progress draws the lines in order and lights the bottom one only when done", () => {
     expect(shown(progressBars(0))).toHaveLength(0);
     const half = progressBars(0.5);

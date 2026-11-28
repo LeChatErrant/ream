@@ -11,16 +11,17 @@
 // chapter the mark rests on exactly the logo. Reduced motion keeps both still.
 //
 // Moments play over the scroll-locked mark (geometry in lib/ream-mark.js):
-// - launch: the logo stacks in when the app opens (Library header);
 // - importing: the Library mark draws in with the import's progress, and
 //   lights its bottom line when the books are in;
 // - chapter done: a wave of light runs up the reader's mark;
 // - next chapter: the reader's mark rolls forward onto the new chapter.
 // While one plays the svg carries data-moment="<name>" (the e2e tests read it).
+// No launch moment: Android's splash already shows the big logo, and a second
+// one building itself in the header right after read as a flash (v0.1.168).
 // =========================================================================
 import { el } from "./dom.js";
 import {
-  markBars, BAR, LAUNCH_MS, DONE_MS, launchBars, doneBars, progressBars, rollTarget, easeOut, easeInOut,
+  markBars, BAR, DONE_MS, doneBars, progressBars, rollTarget, easeOut, easeInOut,
 } from "./lib/ream-mark.js";
 
 const LIB_LINE_PX = 48; // shelf scroll per line of the mark
@@ -111,12 +112,6 @@ export function mountBrandMarks() {
   // A negative scrollTop (iOS rubber-band) just runs the stack backwards.
   el.libBody.addEventListener("scroll", () => lib.scroll(el.libBody.scrollTop / LIB_LINE_PX), { passive: true });
   reader = liveMark(el.readerMark);
-}
-
-// ---- Launch ------------------------------------------------------------------
-/** The app just opened: the logo stacks in on the Library header. */
-export function playLaunch() {
-  lib?.play("launch", LAUNCH_MS, (t) => launchBars(t));
 }
 
 // ---- Importing ---------------------------------------------------------------

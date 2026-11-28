@@ -26,16 +26,13 @@ test.describe("library", () => {
     await expect(tiles(page)).toHaveCount(0);
   });
 
-  test("the logo stacks in when the app opens, then rests on the logo", async ({ page }) => {
+  test("opens with the logo already at rest, no launch animation", async ({ page }) => {
     await recordMarkFrames(page);
     await openApp(page);
-    await expect.poll(async () => atRest(await markNow(page, "lib-mark"))).toBe(true);
-    const launch = (await markFrames(page, "lib-mark")).filter((f) => f.moment === "launch");
-    expect(launch.length).toBeGreaterThan(3);
-    // It starts from nothing and fills in top line first.
-    expect(launch[0].bars.filter((b) => b.op > 0).length).toBeLessThanOrEqual(1);
-    const mid = launch.find((f) => f.bars[0].op === 1 && f.bars[4].op < 1);
-    expect(mid, "a frame with the top line in and the bottom one still coming").toBeTruthy();
+    // Android's splash already shows the big logo; the header's must not rebuild after it.
+    const frames = await markFrames(page, "lib-mark");
+    expect(frames.length).toBeGreaterThan(0);
+    expect(frames.every(atRest)).toBe(true);
   });
 
   test("the logo draws in while books import", async ({ page }) => {

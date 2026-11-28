@@ -88,19 +88,6 @@ const clamp01 = (v) => Math.max(0, Math.min(1, v));
 export const easeOut = (t) => 1 - (1 - t) ** 3;
 export const easeInOut = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 
-// Launch: the five lines stack in from the top, each settling down into place
-// as it fades in; the bottom line arrives dim and lights last.
-export const LAUNCH_MS = 1100;
-export function launchBars(t) {
-  const ms = clamp01(t) * LAUNCH_MS;
-  return markBars(0).map((b, i) => {
-    if (i > 4) return b; // the slot below the logo, never shown at rest
-    const e = easeOut(clamp01((ms - i * 110) / 300));
-    const fill = i === 4 ? mix(SHADES[2], SHADES[4], clamp01((ms - 850) / 250)) : b.fill;
-    return { ...b, y: b.y - 10 * (1 - e), fill, opacity: e };
-  });
-}
-
 // Chapter done: a wave of light runs up the stack (bottom line first) and fades
 // — every line read. Drawn over the stack wherever the scroll has it.
 export const DONE_MS = 900;
