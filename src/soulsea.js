@@ -23,6 +23,7 @@ import { textKey, textSig, sigSimilarity } from "./lib/proof-key.js";
 import { descText, cap, tidyStory } from "./lib/rune-sheet.js";
 import { armOverlay, closeOverlay } from "./router.js";
 import { realChapter, onProofChange } from "./proof.js";
+import { soulSeaBadgeSvg } from "./lib/soul-sea-badge.js";
 
 const MATCH = /shadow\s*slave/i;
 
@@ -57,37 +58,9 @@ function coresAt(num) {
   return Math.max(1, Math.min(7, at[1] || 1));
 }
 
-const r2 = (x) => Math.round(x * 100) / 100;
-
 /** The badge for the chapter on screen (its number), as SVG markup. */
 export function soulSeaBadge(num, size = 22) {
-  const n = coresAt(num || 0);
-  const [cx, cy, rx, ry, deg] = [12, 12, 10, 5, -20];
-  const tilt = (deg * Math.PI) / 180;
-  const onOrbit = (t) => {
-    const [x, y] = [rx * Math.cos(t), ry * Math.sin(t)];
-    return [r2(cx + x * Math.cos(tilt) - y * Math.sin(tilt)), r2(cy + x * Math.sin(tilt) + y * Math.cos(tilt))];
-  };
-  // One sun in the middle with a Memory on its orbit, or equal suns around the
-  // orbit (the middle left empty: one colour, a Memory there blurred into them).
-  const r = { 1: 3.8, 2: 2.9, 3: 2.7, 4: 2.5, 5: 2.25, 6: 2.05, 7: 1.9 }[n];
-  const suns = n === 1 ? [[cx, cy]] : Array.from({ length: n }, (_, i) => onOrbit(Math.PI / 2 + (i * 2 * Math.PI) / n));
-  const memory = n === 1 ? onOrbit(-0.35) : null;
-  const memoryR = 1.5;
-  // The orbit breaks around each sun and the Memory so the shapes stay apart.
-  const gaps = [...suns.map(([x, y]) => [x, y, r + 1.1]), ...(memory ? [[...memory, memoryR + 1]] : [])]
-    .map(([x, y, g]) => `<circle cx="${x}" cy="${y}" r="${r2(g)}"/>`)
-    .join("");
-  const sun = ([x, y]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="currentColor"/>`;
-  return (
-    `<svg class="soulsea-badge" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true">` +
-    `<defs><mask id="soulsea-badge-gaps" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">` +
-    `<rect width="24" height="24" fill="#fff"/><g fill="#000">${gaps}</g></mask></defs>` +
-    `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" transform="rotate(${deg} ${cx} ${cy})" fill="none" stroke="currentColor" stroke-width="1.3" stroke-opacity=".7" mask="url(#soulsea-badge-gaps)"/>` +
-    suns.map(sun).join("") +
-    (memory ? `<circle cx="${memory[0]}" cy="${memory[1]}" r="${memoryR}" fill="currentColor"/>` : "") +
-    `</svg>`
-  );
+  return soulSeaBadgeSvg(coresAt(num || 0), size);
 }
 
 // ---- reading the book's paragraphs from the imported volumes ----------------------
