@@ -2690,7 +2690,9 @@ button.st-cal__day { cursor: pointer; -webkit-tap-highlight-color: transparent; 
 }
 .set-bar {
   flex: none;
-  display: flex;
+  /* Back · title · Reset — the title centred whatever the ends' widths. */
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
   height: calc(52px + env(safe-area-inset-top));
   padding: env(safe-area-inset-top) 8px 0;
@@ -2698,20 +2700,50 @@ button.st-cal__day { cursor: pointer; -webkit-tap-highlight-color: transparent; 
 }
 .set-bar .sbar__icon { width: 44px; height: 44px; border-radius: 10px; }
 .set-bar__title { flex: 1; margin: 0; text-align: center; font: 600 15px var(--font-ui); color: var(--text-primary); }
-.set-bar__end { width: 44px; }
+.set-bar__end { display: flex; justify-content: flex-end; }
 .set-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
-/* The preview: the reader's page at real size, a window onto its top. */
+/* The preview: the reader's page at real size, a window onto its top — laid
+   on a darker ground as a card of its own, so it never reads as part of the
+   settings around it. --pv-page: the theme's page colour (settings.js). */
 .set-preview {
   flex: none;
-  position: relative;
-  height: clamp(180px, 31vh, 300px);
-  background: #1f2129;
-  border-top: 1px solid var(--border);
+  height: clamp(200px, 33vh, 320px);
+  padding: 10px 12px 12px;
+  background: #15171c;
   border-bottom: 1px solid var(--border);
+}
+.set-preview__page {
+  position: relative;
+  height: 100%;
+  border-radius: 14px;
   overflow: hidden;
+  background: var(--pv-page, #1f2129);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 10px 28px rgba(0, 0, 0, 0.45);
+  transition: background 0.2s;
 }
 .set-preview__frame { display: block; width: 100%; height: 100%; border: 0; }
+/* The text runs on past the window. */
+.set-preview__fade {
+  position: absolute;
+  inset: auto 0 0;
+  height: 40px;
+  background: linear-gradient(to bottom, transparent, var(--pv-page, #1f2129));
+  pointer-events: none;
+}
+.set-preview__tag {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(12, 13, 17, 0.55);
+  color: #e6e9ee;
+  font: 600 9.5px var(--font-ui);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
 
 .set-list {
   flex: 1;
@@ -2804,6 +2836,7 @@ button.st-cal__day { cursor: pointer; -webkit-tap-highlight-color: transparent; 
 
 /* Typefaces: each named in its own face. */
 .set-fonts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.set-font:last-child:nth-child(odd) { grid-column: 1 / -1; } /* System, alone on its row */
 .set-font {
   appearance: none;
   min-width: 0;
@@ -2866,6 +2899,9 @@ button.st-cal__day { cursor: pointer; -webkit-tap-highlight-color: transparent; 
   color: var(--text-secondary);
 }
 .set-seg__opt:disabled, .set-font:disabled { cursor: default; }
+/* One choice the current face can't give (Light in Georgia). */
+.set-seg__opt:disabled:not(.is-on) { opacity: 0.35; }
+.set-row.is-off .set-seg__opt:disabled { opacity: 1; } /* the whole row is already dimmed */
 @media (hover: hover) {
   .set-seg__opt:not(:disabled):not(.is-on):hover,
   .set-stepper__btn:not(:disabled):hover { background: var(--row-current); color: var(--text-secondary); }
@@ -2875,20 +2911,24 @@ button.st-cal__day { cursor: pointer; -webkit-tap-highlight-color: transparent; 
 }
 .set-seg__opt:not(:disabled):active, .set-stepper__btn:not(:disabled):active { background: var(--row-current); }
 
+/* The bar's Reset (Undo right after one): a quiet text button, dimmed while
+   everything is already Ream's own. */
 .set-reset {
   appearance: none;
-  display: block;
-  margin: 30px auto 0;
   height: 44px;
-  padding: 0 24px;
-  border-radius: 22px;
-  border: 1px solid var(--border-2f);
+  min-width: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 0;
   background: transparent;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   font: 500 14px var(--font-ui);
   cursor: pointer;
 }
-.set-reset:hover { color: var(--text-primary); background: var(--surface); }
+.set-reset:disabled { color: var(--text-dim); cursor: default; }
+@media (hover: hover) {
+  .set-reset:not(:disabled):hover { color: var(--text-primary); background: var(--surface); }
+}
 
 .set-bar .sbar__icon:focus-visible,
 .set-theme:focus-visible,

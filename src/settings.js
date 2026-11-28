@@ -1,8 +1,9 @@
 // =========================================================================
 // SETTINGS screen — the reading settings, reached from the Library header.
 // A live preview of the page sits pinned at the top (beside the list on a
-// desktop) while the list scrolls: Theme · Text · Page · PDF · Screen, then
-// "Reset to defaults" once anything differs.
+// desktop) while the list scrolls: Theme · Text · Page · PDF · Screen. The
+// bar's Reset brings back Ream's own look (and offers Undo until the next
+// change).
 //
 // Everything here is global (one look for every book), kept with the other
 // UI prefs: ui.readerPrefs (the page — src/lib/reader-prefs.js builds its
@@ -60,13 +61,21 @@ function setUi(key, value) {
   ui[key] = value;
   changed();
 }
+// What a reset replaced, offered back as Undo until the next change.
+let undo = null;
 function reset() {
+  undo = { readerPrefs: ui.readerPrefs, pdfPages: ui.pdfPages, keepAwake: ui.keepAwake };
   ui.readerPrefs = undefined;
   ui.pdfPages = undefined;
   ui.keepAwake = undefined;
+  changed(true);
+}
+function undoReset() {
+  Object.assign(ui, undo);
   changed();
 }
-function changed() {
+function changed(keepUndo = false) {
+  if (!keepUndo) undo = null;
   saveUi();
   restyleReader(); // a no-op unless a book is open
   paintPreview();
@@ -82,11 +91,13 @@ export function mountSettingsButton() {
 // ---- Screen ---------------------------------------------------------------
 let frame = null;
 let list = null;
+let resetBtn = null;
 
 /** Draw the Settings screen (the router, on entering the route). */
 export function renderSettings() {
   if (!READER_SETTINGS) return go({ route: "library" });
   loadFaces();
+  undo = null;
   const root = el.settingsScreen;
   if (!frame) {
     frame = h("iframe", {
@@ -100,6 +111,7 @@ export function renderSettings() {
     frame.srcdoc = PREVIEW_HTML;
     READER_WIDE.addEventListener("change", paintPreview);
     list = h("div", { class: "set-list" });
+    resetBtn = h("button", { class: "set-reset", type: "button" });
     root.append(
       h(
         "div",
@@ -111,12 +123,25 @@ export function renderSettings() {
           })
         ),
         h("h1", { class: "set-bar__title" }, "Settings"),
-        h("div", { class: "set-bar__end" })
+        h("div", { class: "set-bar__end" }, resetBtn)
       ),
       h(
         "div",
         { class: "set-body" },
-        h("div", { class: "set-preview", "aria-label": "Preview of the page" }, frame),
+        // The page sits on the screen as an object of its own — a card on a
+        // darker ground, tagged, fading out where the text runs on — so it
+        // never reads as part of the list.
+        h(
+          "div",
+          { class: "set-preview", "aria-label": "Preview of the page" },
+          h(
+            "div",
+            { class: "set-preview__page" },
+            frame,
+            h("span", { class: "set-preview__fade", "aria-hidden": "true" }),
+            h("span", { class: "set-preview__tag", "aria-hidden": "true" }, "Preview")
+          )
+        ),
         list
       )
     );
@@ -137,7 +162,7 @@ function paintPreview() {
   const pin = (css) => css.replaceAll("@media (min-width: 768px)", READER_WIDE.matches ? "@media all" : "@media not all");
   theme.textContent = pin(themeCss(READER_THEME_CSS, p));
   over.textContent = pin(prefsCss(p));
-  frame.parentElement.style.background = PALETTES[p.theme].page;
+  frame.parentElement.style.setProperty("--pv-page", PALETTES[p.theme].page);
 }
 
 // The faces the typeface choices are shown in: the reader theme's own
@@ -150,9 +175,20 @@ function loadFaces() {
   document.head.append(h("style", { id: "ream-reader-faces" }, faces.join("\n")));
 }
 
+// The bar's Reset: dimmed while everything is Ream's own; Undo right after.
+function paintReset() {
+  const u = !!undo;
+  resetBtn.textContent = u ? "Undo" : "Reset";
+  resetBtn.setAttribute("aria-label", u ? "Undo the reset" : "Reset to Ream’s defaults");
+  resetBtn.title = u ? "Bring back the settings you had" : "Back to Ream’s own look";
+  resetBtn.disabled = !u && allDefault();
+  resetBtn.onclick = u ? undoReset : reset;
+}
+
 // ---- The list -------------------------------------------------------------
 function renderList() {
   if (!list) return;
+  paintReset();
   const p = readerPrefs();
   const own = p.original;
   // Keep the scroll and the keyboard focus across the redraw.
@@ -160,6 +196,10 @@ function renderList() {
   const focusKey = list.contains(document.activeElement) ? document.activeElement.dataset.key : null;
 
   const font = FONTS[p.font];
+  // A face with no light cut: Light can't be had, and the default Light
+  // shows as the Regular it really is.
+  const noLight = !own && !font.light;
+  const weight = noLight && p.weight === "light" ? "regular" : p.weight;
   list.replaceChildren(
     h(
       "div",
@@ -224,8 +264,14 @@ function renderList() {
           h(
             "div",
             { class: "set-row set-row--stack" },
-            rowHead("Weight", !own && !font.light && p.weight === "light" ? `${font.label} has no light weight, so it shows as Regular.` : null),
-            seg("Weight", "weight", WEIGHT_LABEL.map(([k, label, w]) => [k, h("span", { style: `font-weight:${w}` }, label), label]), p.weight, (weight) => setPrefs({ weight }))
+            rowHead("Weight", noLight ? `${font.label} has no light weight.` : null),
+            seg(
+              "Weight",
+              "weight",
+              WEIGHT_LABEL.map(([k, label, w]) => [k, h("span", { style: `font-weight:${w}` }, label), label, noLight && k === "light"]),
+              weight,
+              (weight) => setPrefs({ weight })
+            )
           ),
           h(
             "div",
@@ -309,10 +355,7 @@ function renderList() {
             seg("Keep the screen awake", "awake", AWAKE.map((k) => [k, AWAKE_LABEL[k], AWAKE_LABEL[k]]), awake(), (v) => setUi("keepAwake", v === DEFAULT_AWAKE ? undefined : v))
           )
         )
-      ),
-      allDefault()
-        ? null
-        : h("button", { class: "set-reset", type: "button", "data-key": "reset", onclick: reset }, "Reset to defaults")
+      )
     )
   );
 
@@ -353,13 +396,14 @@ function option({ class: cls, key, on, label, disabled = false, pick }, ...kids)
   );
 }
 
-// A segmented control: [value, content, label] per choice.
+// A segmented control: [value, content, label, off?] per choice (`off`: that
+// one choice can't be had).
 function seg(name, key, items, current, pick, disabled = false) {
   return h(
     "div",
     { class: "set-seg", role: "radiogroup", "aria-label": name },
-    items.map(([value, content, label]) =>
-      option({ class: "set-seg__opt", key: `${key}:${value}`, on: value === current, label, disabled, pick: () => pick(value) }, content)
+    items.map(([value, content, label, off = false]) =>
+      option({ class: "set-seg__opt", key: `${key}:${value}`, on: value === current, label, disabled: disabled || off, pick: () => pick(value) }, content)
     )
   );
 }

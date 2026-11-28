@@ -26,8 +26,9 @@ Everything runs locally in the browser — no book ever leaves your device.
   - **Theme** — Dark (the original), Sepia, Light or Black (OLED); while
     reading, the reader's bars, background and menu mark follow the page
   - **Text** — typeface (Georgia, Spectral, Merriweather, Literata, Inter,
-    Atkinson Hyperlegible as "Legible", all bundled for offline use), size
-    (80–170 %), weight (light / regular / bold), line spacing
+    Atkinson Hyperlegible as "Legible", all bundled for offline use, or the
+    device's own System face), size (80–170 %), weight (light / regular /
+    bold; Light is disabled for faces without a light cut), line spacing
   - **Page** — width (narrow / normal / wide), spaced or indented paragraphs,
     justify, hyphenate, and *keep the book's own formatting* (its typeface,
     alignment, indents and spacing; colours and size still apply)
@@ -35,6 +36,9 @@ Everything runs locally in the browser — no book ever leaves your device.
     pages switch is the same setting)
   - **Screen** — keep the screen awake for 2, 5 or 10 minutes after the last
     scroll or tap, or always
+
+  The bar's **Reset** brings back Ream's own look in one tap (it turns into
+  **Undo** until the next change).
 
   The defaults are the original look and add no CSS at all; a saved reading
   spot only reuses its exact pixel offset in the layout it was saved in

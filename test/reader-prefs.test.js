@@ -84,6 +84,7 @@ describe("reader prefs: cleaning", () => {
       "literata",
       "inter",
       "legible",
+      "system",
     ]);
     expect(FONTS.legible.label).toBe("Legible");
   });
@@ -122,6 +123,9 @@ describe("reader prefs: text", () => {
     expect(css({ font: "merriweather" })).toContain('"Merriweather"');
     expect(css({ font: "inter" })).toContain('"Inter", system-ui');
     expect(css({ font: "legible" })).toContain('"Atkinson Hyperlegible Next"');
+    expect(css({ font: "system" })).toBe(
+      ':root { --reader-serif: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }'
+    );
   });
 
   it("every self-hosted face is declared in the theme", () => {

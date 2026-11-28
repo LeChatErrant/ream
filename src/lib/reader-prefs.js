@@ -23,7 +23,8 @@ export const READER_SETTINGS = true;
 export const THEMES = ["dark", "sepia", "light", "black"];
 
 // Typefaces, in display order. `light`: the face has a light (300) cut —
-// Georgia and Merriweather don't, so Light shows there as Regular.
+// Georgia and Merriweather don't, so Settings disables Light for them (and the
+// default Light reads as Regular there).
 export const FONTS = {
   georgia: { label: "Georgia", stack: "Georgia, serif", light: false },
   spectral: { label: "Spectral", stack: '"Spectral", Georgia, serif', light: true },
@@ -37,6 +38,13 @@ export const FONTS = {
   legible: {
     label: "Legible",
     stack: '"Atkinson Hyperlegible Next", system-ui, -apple-system, sans-serif',
+    light: true,
+  },
+  // The device's own interface face (San Francisco on Apple, Roboto on
+  // Android, Segoe UI on Windows) — nothing to download.
+  system: {
+    label: "System",
+    stack: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
     light: true,
   },
 };

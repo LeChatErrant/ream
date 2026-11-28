@@ -32,7 +32,8 @@ test.describe("settings", () => {
     await expect(preview(page).locator("h2")).toHaveText("Chapter 1");
     expect(await bodyStyle(preview(page), "fontSize")).toBe(`${await baseSize(page)}px`);
     expect(await bodyStyle(preview(page), "backgroundColor")).toBe("rgb(31, 33, 41)");
-    await expect(page.locator(".set-reset")).toHaveCount(0);
+    await expect(page.locator(".set-reset")).toHaveText("Reset");
+    await expect(page.locator(".set-reset")).toBeDisabled();
     await page.goBack();
     await expect(page.locator("#app")).toHaveAttribute("data-route", "library");
     await openSettings(page);
@@ -55,7 +56,7 @@ test.describe("settings", () => {
     await expect
       .poll(() => bodyStyle(preview(page), "fontSize"))
       .toBe(`${Math.round(base * 1.2 * 100) / 100}px`);
-    await expect(page.locator(".set-reset")).toBeVisible();
+    await expect(page.locator(".set-reset")).toBeEnabled();
 
     // The book reads in them, chrome included.
     await page.goBack();
@@ -80,8 +81,14 @@ test.describe("settings", () => {
     // Reset: the defaults add nothing at all to the chapter.
     await openSettings(page);
     await page.locator(".set-reset").click();
-    await expect(page.locator(".set-reset")).toHaveCount(0);
     await expect(page.locator(".set-theme[aria-label='Dark']")).toHaveAttribute("aria-checked", "true");
+    await expect(page.locator(".set-stepper__val")).toHaveText("100 %");
+    // Undo, right after, brings them back; Reset again.
+    await expect(page.locator(".set-reset")).toHaveText("Undo");
+    await page.locator(".set-reset").click();
+    await expect(page.locator(".set-theme[aria-label='Sepia']")).toHaveAttribute("aria-checked", "true");
+    await expect(page.locator(".set-stepper__val")).toHaveText("120 %");
+    await page.locator(".set-reset").click();
     await expect(page.locator(".set-stepper__val")).toHaveText("100 %");
     await expect.poll(() => bodyStyle(preview(page), "backgroundColor")).toBe("rgb(31, 33, 41)");
     await page.goBack();
@@ -99,8 +106,18 @@ test.describe("settings", () => {
     await openSettings(page);
     const p = preview(page).locator("p").first();
 
+    // Georgia has no light cut: Light can't be picked, Regular is what shows.
+    await expect(page.locator("[data-key='weight:light']")).toBeDisabled();
+    await expect(page.locator("[data-key='weight:regular']")).toHaveAttribute("aria-checked", "true");
+
+    // The device's own face.
+    await page.locator(".set-font[aria-label='System']").click();
+    await expect.poll(() => p.evaluate((e) => getComputedStyle(e).fontFamily)).toContain("system-ui");
+
     await page.locator(".set-font[aria-label='Literata']").click();
     await expect.poll(() => p.evaluate((e) => getComputedStyle(e).fontFamily)).toContain("Literata");
+    // Literata has one, and the default Light is back.
+    await expect(page.locator("[data-key='weight:light']")).toHaveAttribute("aria-checked", "true");
     await page.getByRole("radio", { name: "Indented" }).click();
     await expect
       .poll(() =>
