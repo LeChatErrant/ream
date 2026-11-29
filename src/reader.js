@@ -124,7 +124,7 @@ function showReaderError(err) {
 }
 
 export function destroyRendition() {
-  // The chip floats on #app, outside the reader screen: it goes with the reader.
+  // The chip belongs to this rendition's chapter: drop it (and its state) too.
   hideResumeChip();
   releaseWakeLock();
   endSession();
@@ -897,7 +897,10 @@ function maybeShowResumeChip(href) {
     "×"
   );
   resumeChipEl = h("div", { class: "resume-chip" }, goBtn, dismiss);
-  document.getElementById("app").appendChild(resumeChipEl);
+  // Inside the reader's own screen, like the rest of the reader: every other
+  // route hides that screen (.screen), so the chip can't outlive the reader.
+  // (It once sat on #app and followed you back to the library.)
+  document.getElementById("viewer-wrap").appendChild(resumeChipEl);
   requestAnimationFrame(() => resumeChipEl && resumeChipEl.classList.add("resume-chip--in"));
 }
 function hideResumeChip() {

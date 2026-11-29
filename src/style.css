@@ -1112,7 +1112,8 @@ html { -webkit-tap-highlight-color: transparent; }
 
 /* Per-chapter resume chip — a small, unobtrusive pill at the bottom of the
    reader when you reopen a chapter you left partway. Dismissible; sizes to its
-   text so the label never crops on a narrow phone. */
+   text so the label never crops on a narrow phone. It lives in #viewer-wrap
+   (fixed, so its overflow doesn't clip it) and so hides with the reader. */
 .resume-chip {
   position: fixed;
   left: 50%;
