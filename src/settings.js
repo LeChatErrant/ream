@@ -31,6 +31,7 @@ import {
 import { PDF_CHAPTERS_VERSION } from "./lib/pdf.js";
 import { makeSamplePdf } from "./lib/sample-pdf.js";
 import { markSvg, MARK_W, MARK_H } from "./lib/ream-mark.js";
+import { showActionSheet } from "./sheets.js";
 import { READER_THEME_CSS, readerPrefs, pdfThemed, pdfColors, pdfView, restyleReader } from "./readerprefs.js";
 
 const THEME_LABEL = { dark: "Dark", sepia: "Sepia", light: "Light", black: "Black" };
@@ -98,14 +99,30 @@ function setPdfView(change) {
   ui.pdfView = isDefaultPdfView(next) ? undefined : next;
   changed();
 }
-// What a reset replaced, offered back as Undo until the next change. Every
-// tab's settings go back together.
-const RESET_KEYS = ["readerPrefs", "pdfPages", "pdfView", "keepAwake"];
+// Each tab's stored settings, and whether it is at Ream's defaults.
+const TAB_KEYS = { books: ["readerPrefs"], pdf: ["pdfPages", "pdfView"], general: ["keepAwake"] };
+const tabIsDefault = {
+  books: () => isDefault(readerPrefs()),
+  pdf: () => !pdfThemed() && isDefaultPdfView(pdfView()),
+  general: () => awake() === DEFAULT_AWAKE,
+};
+// What a reset replaced, offered back as Undo until the next change.
 let undo = null;
-function reset() {
-  undo = Object.fromEntries(RESET_KEYS.map((k) => [k, ui[k]]));
-  for (const k of RESET_KEYS) ui[k] = undefined;
+function reset(keys) {
+  undo = Object.fromEntries(keys.map((k) => [k, ui[k]]));
+  for (const k of keys) ui[k] = undefined;
   changed(true);
+}
+// "Ream defaults" asks which: this tab, or all of them — offering only what
+// would change something.
+function askReset() {
+  const here = !tabIsDefault[tab]();
+  const elsewhere = TABS.some((t) => t.id !== tab && !tabIsDefault[t.id]());
+  const name = TABS.find((t) => t.id === tab).label;
+  const actions = [];
+  if (here) actions.push({ label: `Reset the ${name} tab`, onClick: () => reset(TAB_KEYS[tab]) });
+  if (elsewhere) actions.push({ label: "Reset all tabs", onClick: () => reset(Object.values(TAB_KEYS).flat()) });
+  showActionSheet(actions, { anchor: resetBtn });
 }
 function undoReset() {
   Object.assign(ui, undo);
@@ -343,9 +360,9 @@ function paintReset() {
   const u = !!undo;
   resetBtn.innerHTML = u ? "Undo" : `${MARK_ICON}<span class="set-reset__long">Ream defaults</span><span class="set-reset__short">Defaults</span>`;
   resetBtn.setAttribute("aria-label", u ? "Undo the reset" : "Reset to Ream defaults");
-  resetBtn.title = u ? "Bring back the settings you had" : "Reset everything to Ream’s own look";
+  resetBtn.title = u ? "Bring back the settings you had" : "Back to Ream’s own look — this tab or all of them";
   resetBtn.disabled = !u && allDefault();
-  resetBtn.onclick = u ? undoReset : reset;
+  resetBtn.onclick = u ? undoReset : askReset;
 }
 
 // ---- The list -------------------------------------------------------------

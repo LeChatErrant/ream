@@ -81,6 +81,9 @@ test.describe("settings", () => {
     // Reset: the defaults add nothing at all to the chapter.
     await openSettings(page);
     await page.locator(".set-reset").click();
+    // Only the Books tab differs, so that is the one choice.
+    await expect(page.locator(".action-item:not(.action-item--cancel)")).toHaveText(["Reset the Books tab"]);
+    await page.getByRole("button", { name: "Reset the Books tab" }).click();
     await expect(page.locator(".set-theme[aria-label='Dark']")).toHaveAttribute("aria-checked", "true");
     await expect(page.locator(".set-stepper__val")).toHaveText("100 %");
     // Undo, right after, brings them back; Reset again.
@@ -89,6 +92,7 @@ test.describe("settings", () => {
     await expect(page.locator(".set-theme[aria-label='Sepia']")).toHaveAttribute("aria-checked", "true");
     await expect(page.locator(".set-stepper__val")).toHaveText("120 %");
     await page.locator(".set-reset").click();
+    await page.getByRole("button", { name: "Reset the Books tab" }).click();
     await expect(page.locator(".set-stepper__val")).toHaveText("100 %");
     await expect.poll(() => bodyStyle(preview(page), "backgroundColor")).toBe("rgb(31, 33, 41)");
     await page.goBack();
@@ -357,7 +361,13 @@ test.describe("settings tabs", () => {
     await tab(page, "General").click();
     await page.getByRole("radio", { name: "10 min" }).click();
 
+    // From General: this tab, or all of them.
     await page.locator(".set-reset").click();
+    await expect(page.locator(".action-item:not(.action-item--cancel)")).toHaveText([
+      "Reset the General tab",
+      "Reset all tabs",
+    ]);
+    await page.getByRole("button", { name: "Reset all tabs" }).click();
     await expect(page.getByRole("radio", { name: "5 min" })).toHaveAttribute("aria-checked", "true");
     await tab(page, "PDF").click();
     await expect(page.getByRole("radio", { name: "As printed" })).toHaveAttribute("aria-checked", "true");
