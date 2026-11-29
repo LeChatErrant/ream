@@ -122,6 +122,29 @@ test.describe("reader", () => {
     await expect(chapter(page).locator("p").first()).toContainText("Chapter 17, paragraph 1.");
   });
 
+  test("the resume chip stays in the reader", async ({ page }) => {
+    await openApp(page);
+    await importBook(page, "long.epub", "Long Road");
+    await startReading(page, "Long Road");
+    const jump = async (n) => {
+      await openDrawer(page);
+      // (Label only: a part-read chapter's row also shows its %.)
+      await page.locator("#toc-list .toc-item__label", { hasText: new RegExp(`^Chapter ${n}$`) }).click();
+      await expect(chapterTitle(page)).toHaveText(`Chapter ${n}`);
+    };
+    // Leave chapter 3 partway, step away, come back: the chip offers the spot.
+    await jump(3);
+    await scrollChapter(page, 0.5);
+    await expect.poll(() => scrollFraction(page)).toBeGreaterThan(0.4);
+    await jump(4);
+    await jump(3);
+    const chip = page.locator(".resume-chip");
+    await expect(chip).toBeVisible();
+    // Back to the library: the chip goes with the reader.
+    await leaveReader(page);
+    await expect(chip).toHaveCount(0);
+  });
+
   test("resumes where you left off after a reload", async ({ page }) => {
     await openApp(page);
     await importBook(page, "long.epub", "Long Road");

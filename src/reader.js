@@ -124,6 +124,8 @@ function showReaderError(err) {
 }
 
 export function destroyRendition() {
+  // The chip floats on #app, outside the reader screen: it goes with the reader.
+  hideResumeChip();
   releaseWakeLock();
   endSession();
   unmountReaderPrefs();
@@ -173,10 +175,10 @@ const sameLayout = (st) => samePixelLayout(st?.layout);
 // collapse to a paragraph's start and leave you "a bit before" where you were;
 // reapplying the raw scrollTop removes that drift.
 //
-// The hard part is *when* the layout is final. The book face (Spectral) is
-// `font-display: swap`, so a fresh load — which a *long* phone-lock forces, once
-// the OS discards the suspended page — first lays the chapter out in the
-// fallback serif, then reflows when Spectral swaps in. epub.js also sizes the
+// The hard part is *when* the layout is final. The book face loads per chapter
+// document, so a fresh load — which a *long* phone-lock forces, once the OS
+// discards the suspended page — first lays the chapter out in the fallback
+// serif's metrics, then reflows once the face arrives. epub.js also sizes the
 // view asynchronously. Any correction applied before all that settles is against
 // the wrong height, and the later reflow leaves the resume a variable distance
 // *above* the saved spot — the "after a long lock it goes back before where I
@@ -855,6 +857,9 @@ function displayChapterTop(href) {
 // Show the per-chapter resume chip if this chapter was left partway (has a saved
 // position short of the end) and the reader hasn't dismissed it this session.
 function maybeShowResumeChip(href) {
+  // The chapter can finish drawing after the reader was left (Back right after
+  // a jump): by then there's no reader to offer a resume in.
+  if (!rendition || document.getElementById("app").dataset.route !== "reader") return hideResumeChip();
   const key = baseHref(href);
   const st = chapterProgress(currentBook, key);
   if (!st || st.done || !st.cfi || !(st.pct > 0) || st.pct >= CHAPTER_DONE_PCT || resumeDismissed.has(key)) {

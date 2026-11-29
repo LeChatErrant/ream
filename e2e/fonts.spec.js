@@ -79,7 +79,7 @@ test.describe("typefaces", () => {
       }
       await startReading(page, "The Lamplighter");
       await expect(chapter(page).locator("p").first()).toContainText("paragraph 1.");
-      // Faces swap in when loaded (font-display: swap): wait for the final one.
+      // Faces load per chapter document: wait for the final one.
       await expect
         .poll(async () => {
           const fonts = await drawnFonts(page, "Chapter 1, paragraph 1.");
@@ -93,6 +93,24 @@ test.describe("typefaces", () => {
         ]);
     });
   }
+
+  // Each chapter is its own document and loads the face again. With `swap`
+  // the text first painted in the fallback (Noto Serif) and then switched — a
+  // visible flash on every chapter for any face but the default. `block` keeps
+  // the text unseen for the few ms the cached face takes instead.
+  test("a chosen face appears once, without the fallback painting first", async ({ page }) => {
+    await openApp(page);
+    await importBook(page, "basic.epub", "The Lamplighter");
+    await setFont(page, "spectral");
+    await page.reload();
+    await startReading(page, "The Lamplighter");
+    await expect(chapter(page).locator("p").first()).toContainText("paragraph 1.");
+    const faces = await chapter(page)
+      .locator("body")
+      .evaluate((b) => [...b.ownerDocument.fonts].map((f) => `${f.family} ${f.display}`));
+    expect(faces.length).toBeGreaterThan(0);
+    expect(faces.filter((f) => !f.endsWith(" block"))).toEqual([]);
+  });
 
   // Spectral, Literata and Merriweather ship Latin only; their stacks fall
   // back to the bundled Noto Serif, so Cyrillic looks the same on every device.
