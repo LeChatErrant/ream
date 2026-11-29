@@ -3,8 +3,8 @@
 // bar: Books (Theme · Text · Page), PDF (page colours, trim, fit, spacing)
 // and General (app-wide: the screen's keep-awake). Books and PDF each pin a
 // live preview at the top (beside the list on a desktop) while the list
-// scrolls; General is the list alone. The bar's Reset brings back Ream's own
-// everything, all tabs (and offers Undo until the next change).
+// scrolls; General is the list alone. Each tab ends with its own reset to
+// Ream's defaults (General's resets every tab), confirmed first.
 //
 // Everything here is global (one look for every book), kept with the other
 // UI prefs: ui.readerPrefs (the page — src/lib/reader-prefs.js builds its
@@ -31,7 +31,7 @@ import {
 import { PDF_CHAPTERS_VERSION } from "./lib/pdf.js";
 import { makeSamplePdf } from "./lib/sample-pdf.js";
 import { markSvg, MARK_W, MARK_H } from "./lib/ream-mark.js";
-import { showActionSheet } from "./sheets.js";
+import { showConfirmSheet } from "./sheets.js";
 import { READER_THEME_CSS, readerPrefs, pdfThemed, pdfColors, pdfView, restyleReader } from "./readerprefs.js";
 
 const THEME_LABEL = { dark: "Dark", sepia: "Sepia", light: "Light", black: "Black" };
@@ -106,30 +106,37 @@ const tabIsDefault = {
   pdf: () => !pdfThemed() && isDefaultPdfView(pdfView()),
   general: () => awake() === DEFAULT_AWAKE,
 };
-// What a reset replaced, offered back as Undo until the next change.
-let undo = null;
-function reset(keys) {
-  undo = Object.fromEntries(keys.map((k) => [k, ui[k]]));
-  for (const k of keys) ui[k] = undefined;
-  changed(true);
-}
-// "Ream defaults" asks which: this tab, or all of them — offering only what
-// would change something.
-function askReset() {
-  const here = !tabIsDefault[tab]();
-  const elsewhere = TABS.some((t) => t.id !== tab && !tabIsDefault[t.id]());
-  const name = TABS.find((t) => t.id === tab).label;
-  const actions = [];
-  if (here) actions.push({ label: `Reset the ${name} tab`, onClick: () => reset(TAB_KEYS[tab]) });
-  if (elsewhere) actions.push({ label: "Reset all tabs", onClick: () => reset(Object.values(TAB_KEYS).flat()) });
-  showActionSheet(actions, { anchor: resetBtn });
-}
-function undoReset() {
-  Object.assign(ui, undo);
+// Resetting: each tab's list ends with its own "Reset … to Ream defaults"
+// (General's resets everything — it is the app-wide tab), confirmed first.
+const RESETS = {
+  books: {
+    label: "Reset Books to Ream defaults",
+    title: "Reset Books settings?",
+    body: "Theme, typeface, size, weight, spacing and page layout go back to Ream’s defaults.",
+    keys: TAB_KEYS.books,
+    isDefault: () => tabIsDefault.books(),
+  },
+  pdf: {
+    label: "Reset PDF to Ream defaults",
+    title: "Reset PDF settings?",
+    body: "Page colours, trimming, fit and page spacing go back to Ream’s defaults.",
+    keys: TAB_KEYS.pdf,
+    isDefault: () => tabIsDefault.pdf(),
+  },
+  general: {
+    label: "Reset all settings to Ream defaults",
+    title: "Reset all settings?",
+    body: "Everything in Books, PDF and General goes back to Ream’s defaults.",
+    keys: Object.values(TAB_KEYS).flat(),
+    isDefault: () => allDefault(),
+  },
+};
+async function askReset(r) {
+  if (!(await showConfirmSheet(r.title, r.body, "Reset"))) return;
+  for (const k of r.keys) ui[k] = undefined;
   changed();
 }
-function changed(keepUndo = false) {
-  if (!keepUndo) undo = null;
+function changed() {
   saveUi();
   restyleReader(); // a no-op unless a book is open
   paintPreview();
@@ -146,7 +153,6 @@ export function mountSettingsButton() {
 // ---- Screen ---------------------------------------------------------------
 let frame = null;
 let list = null;
-let resetBtn = null;
 let body = null;
 let tabBtns = null;
 let pdfHost = null;
@@ -155,7 +161,6 @@ let pdfHost = null;
 export function renderSettings() {
   if (!READER_SETTINGS) return go({ route: "library" });
   loadFaces();
-  undo = null;
   const root = el.settingsScreen;
   if (!frame) {
     frame = h("iframe", {
@@ -169,7 +174,6 @@ export function renderSettings() {
     frame.srcdoc = PREVIEW_HTML;
     READER_WIDE.addEventListener("change", paintPreview);
     list = h("div", { class: "set-list" });
-    resetBtn = h("button", { class: "set-reset", type: "button" });
     tabBtns = TABS.map((t) =>
       h(
         "button",
@@ -197,7 +201,7 @@ export function renderSettings() {
           })
         ),
         h("h1", { class: "set-bar__title" }, "Settings"),
-        h("div", { class: "set-bar__end" }, resetBtn)
+        h("div", { class: "set-bar__end" })
       ),
       h(
         "div",
@@ -353,26 +357,28 @@ const SYSTEM_FACE = (() => {
   return null;
 })();
 
-// The bar's "Ream defaults", with the Ream mark: dimmed while everything is
-// already Ream's own; Undo right after a reset.
+// The last row of each tab: back to Ream's defaults, with the Ream mark —
+// dimmed while there is nothing to reset.
 const MARK_ICON = `<svg class="set-reset__mark" viewBox="0 0 ${MARK_W} ${MARK_H}" width="17" height="16" aria-hidden="true">${markSvg()}</svg>`;
-function paintReset() {
-  const u = !!undo;
-  resetBtn.innerHTML = u ? "Undo" : `${MARK_ICON}<span class="set-reset__long">Ream defaults</span><span class="set-reset__short">Defaults</span>`;
-  resetBtn.setAttribute("aria-label", u ? "Undo the reset" : "Reset to Ream defaults");
-  resetBtn.title = u ? "Bring back the settings you had" : "Back to Ream’s own look — this tab or all of them";
-  resetBtn.disabled = !u && allDefault();
-  resetBtn.onclick = u ? undoReset : askReset;
+function resetRow() {
+  const r = RESETS[tab];
+  return h(
+    "button",
+    { class: "set-reset", type: "button", "data-key": `reset:${tab}`, disabled: r.isDefault(), onclick: () => askReset(r) },
+    h("span", { html: MARK_ICON }),
+    h("span", null, r.label)
+  );
 }
 
 // ---- The list -------------------------------------------------------------
 function renderList() {
   if (!list) return;
-  paintReset();
   // Keep the scroll and the keyboard focus across the redraw.
   const scroll = list.scrollTop;
   const focusKey = list.contains(document.activeElement) ? document.activeElement.dataset.key : null;
-  list.replaceChildren(h("div", { class: "set-content" }, ...(tab === "pdf" ? pdfSections() : tab === "general" ? generalSections() : bookSections())));
+  list.replaceChildren(
+    h("div", { class: "set-content" }, ...(tab === "pdf" ? pdfSections() : tab === "general" ? generalSections() : bookSections()), resetRow())
+  );
   list.scrollTop = scroll;
   if (focusKey) {
     const again = list.querySelector(`[data-key="${CSS.escape(focusKey)}"]`);
