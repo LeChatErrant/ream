@@ -54,8 +54,8 @@ Everything runs locally in the browser — no book ever leaves your device.
   - **General** — app-wide: keep the screen awake for 2, 5 or 10 minutes
     after the last scroll or tap, or always
 
-  The bar's **Reset** brings back Ream's own everything, every tab, in one
-  tap (it turns into **Undo** until the next change).
+  Each tab ends with its own **Reset … to Ream defaults** (General's resets
+  every tab), confirmed first.
 
   The defaults are the original look and behaviour and add no CSS at all; a
   saved reading spot only reuses its exact pixel offset in the layout it was

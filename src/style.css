@@ -2977,32 +2977,29 @@ button.st-cal__day { cursor: pointer; -webkit-tap-highlight-color: transparent; 
 }
 .set-link:focus-visible { outline: 2px solid var(--text-muted); outline-offset: 2px; }
 
-/* The bar's Reset (Undo right after one): a quiet text button, dimmed while
-   everything is already Ream's own. */
+/* The last row of each tab: back to Ream's defaults (confirmed first),
+   dimmed while there is nothing to reset. */
 .set-reset {
   appearance: none;
-  height: 44px;
-  min-width: 44px;
-  padding: 0 12px;
-  border-radius: 10px;
-  border: 0;
-  background: transparent;
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 7px;
-  white-space: nowrap;
+  justify-content: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 28px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  background: transparent;
   color: var(--text-secondary);
   font: 500 14px var(--font-ui);
+  text-align: center;
   cursor: pointer;
 }
-.set-reset__mark { flex: none; display: block; }
-.set-reset__short { display: none; }
-@media (max-width: 359px) {
-  /* A small phone: the title stays centred. */
-  .set-reset__long { display: none; }
-  .set-reset__short { display: inline; }
-}
-.set-reset:disabled { color: var(--text-dim); cursor: default; }
+.set-reset > span:first-child { display: block; flex: none; line-height: 0; }
+.set-reset__mark { display: block; }
+.set-reset:disabled { color: var(--text-dim); border-color: var(--border); cursor: default; }
 .set-reset:disabled .set-reset__mark { opacity: 0.45; }
 @media (hover: hover) {
   .set-reset:not(:disabled):hover { color: var(--text-primary); background: var(--surface); }

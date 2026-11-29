@@ -32,7 +32,7 @@ test.describe("settings", () => {
     await expect(preview(page).locator("h2")).toHaveText("Chapter 1");
     expect(await bodyStyle(preview(page), "fontSize")).toBe(`${await baseSize(page)}px`);
     expect(await bodyStyle(preview(page), "backgroundColor")).toBe("rgb(31, 33, 41)");
-    await expect(page.locator(".set-reset")).toHaveAccessibleName("Reset to Ream defaults");
+    await expect(page.locator(".set-reset")).toHaveText("Reset Books to Ream defaults");
     await expect(page.locator(".set-reset")).toBeDisabled();
     await page.goBack();
     await expect(page.locator("#app")).toHaveAttribute("data-route", "library");
@@ -80,20 +80,16 @@ test.describe("settings", () => {
 
     // Reset: the defaults add nothing at all to the chapter.
     await openSettings(page);
+    // It asks first; Cancel keeps everything.
     await page.locator(".set-reset").click();
-    // Only the Books tab differs, so that is the one choice.
-    await expect(page.locator(".action-item:not(.action-item--cancel)")).toHaveText(["Reset the Books tab"]);
-    await page.getByRole("button", { name: "Reset the Books tab" }).click();
-    await expect(page.locator(".set-theme[aria-label='Dark']")).toHaveAttribute("aria-checked", "true");
-    await expect(page.locator(".set-stepper__val")).toHaveText("100 %");
-    // Undo, right after, brings them back; Reset again.
-    await expect(page.locator(".set-reset")).toHaveText("Undo");
-    await page.locator(".set-reset").click();
-    await expect(page.locator(".set-theme[aria-label='Sepia']")).toHaveAttribute("aria-checked", "true");
+    await expect(page.locator("#confirm-title")).toHaveText("Reset Books settings?");
+    await page.locator("#confirm-cancel").click();
     await expect(page.locator(".set-stepper__val")).toHaveText("120 %");
     await page.locator(".set-reset").click();
-    await page.getByRole("button", { name: "Reset the Books tab" }).click();
+    await page.locator("#confirm-ok").click();
+    await expect(page.locator(".set-theme[aria-label='Dark']")).toHaveAttribute("aria-checked", "true");
     await expect(page.locator(".set-stepper__val")).toHaveText("100 %");
+    await expect(page.locator(".set-reset")).toBeDisabled();
     await expect.poll(() => bodyStyle(preview(page), "backgroundColor")).toBe("rgb(31, 33, 41)");
     await page.goBack();
     await startReading(page, "The Lamplighter");
@@ -349,7 +345,7 @@ test.describe("settings tabs", () => {
     expect(await pdf.container.evaluate((c) => c.scrollTop)).toBe(top);
   });
 
-  test("Reset brings back every tab's defaults, and Undo them all", async ({ page }) => {
+  test("each tab resets itself; General resets them all", async ({ page }) => {
     await openApp(page);
     await openSettings(page);
     await page.locator(".set-theme[aria-label='Sepia']").click();
@@ -361,22 +357,30 @@ test.describe("settings tabs", () => {
     await tab(page, "General").click();
     await page.getByRole("radio", { name: "10 min" }).click();
 
-    // From General: this tab, or all of them.
-    await page.locator(".set-reset").click();
-    await expect(page.locator(".action-item:not(.action-item--cancel)")).toHaveText([
-      "Reset the General tab",
-      "Reset all tabs",
-    ]);
-    await page.getByRole("button", { name: "Reset all tabs" }).click();
-    await expect(page.getByRole("radio", { name: "5 min" })).toHaveAttribute("aria-checked", "true");
+    // PDF's reset touches the PDF tab only.
     await tab(page, "PDF").click();
+    await expect(page.locator(".set-reset")).toHaveText("Reset PDF to Ream defaults");
+    await page.locator(".set-reset").click();
+    await expect(page.locator("#confirm-title")).toHaveText("Reset PDF settings?");
+    await page.locator("#confirm-ok").click();
     await expect(page.getByRole("radio", { name: "As printed" })).toHaveAttribute("aria-checked", "true");
     await expect(page.getByRole("switch", { name: /Trim margins/ })).toHaveAttribute("aria-checked", "false");
     await expect(page.getByRole("radio", { name: "Fit width" })).toHaveAttribute("aria-checked", "true");
     await expect(page.getByRole("radio", { name: "Small" })).toHaveAttribute("aria-checked", "true");
+    await expect(page.locator(".set-reset")).toBeDisabled();
+    await tab(page, "Books").click();
+    await expect(page.locator(".set-theme[aria-label='Sepia']")).toHaveAttribute("aria-checked", "true");
+
+    // General's resets everything.
+    await tab(page, "General").click();
+    await expect(page.locator(".set-reset")).toHaveText("Reset all settings to Ream defaults");
+    await page.locator(".set-reset").click();
+    await expect(page.locator("#confirm-title")).toHaveText("Reset all settings?");
+    await page.locator("#confirm-ok").click();
+    await expect(page.getByRole("radio", { name: "5 min" })).toHaveAttribute("aria-checked", "true");
+    await expect(page.locator(".set-reset")).toBeDisabled();
     await tab(page, "Books").click();
     await expect(page.locator(".set-theme[aria-label='Dark']")).toHaveAttribute("aria-checked", "true");
-    await expect(page.locator(".set-reset")).toHaveText("Undo");
     // Nothing is left stored: the defaults are today's behaviour.
     const stored = await page.evaluate(
       () =>
@@ -389,14 +393,5 @@ test.describe("settings tabs", () => {
         })
     );
     for (const k of ["readerPrefs", "pdfPages", "pdfView", "keepAwake"]) expect(stored?.[k]).toBeUndefined();
-
-    await page.locator(".set-reset").click();
-    await expect(page.locator(".set-theme[aria-label='Sepia']")).toHaveAttribute("aria-checked", "true");
-    await tab(page, "PDF").click();
-    await expect(page.getByRole("switch", { name: /Trim margins/ })).toHaveAttribute("aria-checked", "true");
-    await expect(page.getByRole("radio", { name: "Fit page" })).toHaveAttribute("aria-checked", "true");
-    await expect(page.getByRole("radio", { name: "None" })).toHaveAttribute("aria-checked", "true");
-    await tab(page, "General").click();
-    await expect(page.getByRole("radio", { name: "10 min" })).toHaveAttribute("aria-checked", "true");
   });
 });
