@@ -54,6 +54,9 @@ export default defineConfig({
         navigateFallback: "index.html",
         // Fonts/epub can exceed the default 2 MiB precache cap.
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
+        // The Share target's POST handler (public/share-target.js) — see
+        // share_target below.
+        importScripts: ["share-target.js"],
       },
       manifest: {
         name: "Ream",
@@ -71,6 +74,31 @@ export default defineConfig({
           { src: "pwa-512x512.png", sizes: "512x512", type: "image/png", purpose: "any" },
           { src: "maskable-512x512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
         ],
+        // "Open with" — the installed app is offered for .epub / .pdf files;
+        // the file reaches the app through window.launchQueue (src/launch.js).
+        file_handlers: [
+          {
+            action: "./",
+            accept: {
+              "application/epub+zip": [".epub"],
+              "application/pdf": [".pdf"],
+            },
+          },
+        ],
+        // A file opened while Ream is already running goes to that window
+        // (its launchQueue) rather than reloading it or opening a second one.
+        launch_handler: { client_mode: ["focus-existing", "auto"] },
+        // "Share" — Ream in the Share sheet for epubs and PDFs. The POST is
+        // caught by the service worker (public/share-target.js), which parks
+        // the files and redirects to ./?shared=1 (src/launch.js).
+        share_target: {
+          action: "./share-target",
+          method: "POST",
+          enctype: "multipart/form-data",
+          params: {
+            files: [{ name: "books", accept: ["application/epub+zip", "application/pdf", ".epub", ".pdf"] }],
+          },
+        },
       },
     }),
   ],
