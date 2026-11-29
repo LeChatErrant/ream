@@ -15,7 +15,7 @@ import { whenOpen } from "./epub.js";
 // (that in-iframe request never hit the service-worker precache).
 import {
   injectReaderTheme, injectReaderPrefs, mountReaderPrefs, unmountReaderPrefs, restyleReader,
-  readerPageColor, readerLayoutKey, pdfColors,
+  readerPageColor, readerLayoutKey, samePixelLayout, pdfColors, pdfView,
 } from "./readerprefs.js";
 import { el, h, svg, ICON, coverUrlFor, DESK, WIDE } from "./dom.js";
 import {
@@ -166,7 +166,7 @@ function readerContentDoc() {
 // (typeface, size, spacing… — src/readerprefs.js); after a change the CFI alone
 // places you. Spots saved before those settings existed have no `layout` and
 // match the defaults.
-const sameLayout = (st) => (st?.layout || "") === readerLayoutKey();
+const sameLayout = (st) => samePixelLayout(st?.layout);
 
 // After a resume display() settles, correct the chapter view to the exact saved
 // pixel offset. epub.js positions to the CFI's top-of-viewport word, which can
@@ -447,7 +447,7 @@ export async function renderReader(lib, startHref = null, atHref = null) {
     }
     book = opened;
     if (opened.rechaptered) await keepNewPdfChapters(lib, opened);
-    rendition = book.renderTo("viewer", { zoom: lib.pdfZoom || 1, colors: pdfColors() });
+    rendition = book.renderTo("viewer", { zoom: lib.pdfZoom || 1, colors: pdfColors(), view: pdfView() });
     // A pinch (or Ctrl/⌘ + scroll) sets the zoom; it's kept per book.
     rendition.on("zoomed", (z) => {
       lib.pdfZoom = z;
@@ -477,6 +477,8 @@ export async function renderReader(lib, startHref = null, atHref = null) {
       getContainer: () => rendition?.manager?.container,
       getContents: () => rendition?.getContents?.() || [],
       savePosition: flushReadingPosition,
+      // A PDF's pages, redrawn in the current colours and page view.
+      setPdfView: isPdf ? () => rendition?.setPageView?.({ colors: pdfColors(), view: pdfView() }) : null,
       getLang: () => book?.packaging?.metadata?.language || "",
     },
     { pdf: isPdf }
@@ -1167,10 +1169,10 @@ export function handleReaderKey(e) {
   if (e.key === " " && (tag === "BUTTON" || tag === "A")) return;
   const c = rendition.manager?.container;
   if (!c) return;
-  // A PDF zooms from the keyboard too: + / − step, 0 fits the width again.
+  // A PDF zooms from the keyboard too: + / − step, 0 goes back to fitted.
   if (rendition.zoomBy && ["+", "=", "-", "0"].includes(e.key)) {
     e.preventDefault();
-    if (e.key === "0") rendition.zoomAt(1);
+    if (e.key === "0") rendition.fitZoom();
     else rendition.zoomBy(e.key === "-" ? 1 / 1.25 : 1.25);
     return;
   }

@@ -18,7 +18,10 @@
 // =========================================================================
 import readerThemeCss from "./reader-theme.css?raw";
 import { ui } from "./state.js";
-import { READER_SETTINGS, DEFAULTS, PALETTES, normalizePrefs, prefsCss, themeCss, layoutKey, pdfPageColors } from "./lib/reader-prefs.js";
+import {
+  READER_SETTINGS, DEFAULTS, PALETTES, PDF_VIEW_DEFAULTS, normalizePrefs, prefsCss, themeCss, layoutKey, pdfPageColors,
+  normalizePdfView, isDefaultPdfView,
+} from "./lib/reader-prefs.js";
 
 const THEME_ID = "webnovel-theme";
 const STYLE_ID = "ream-reader-prefs";
@@ -37,6 +40,8 @@ export const READER_THEME_CSS = readerThemeCss.replaceAll('url("/fonts/', `url("
 export const readerPrefs = () => (READER_SETTINGS ? normalizePrefs(ui.readerPrefs) : { ...DEFAULTS });
 /** PDFs: pages redrawn in the theme's colours ("dark pages") rather than as printed. */
 export const pdfThemed = () => ui.pdfPages === "dark";
+/** PDFs: how the pages are laid out — trim, fit, spacing (ui.pdfView; src/pdf.js). */
+export const pdfView = () => (READER_SETTINGS ? normalizePdfView(ui.pdfView) : { ...PDF_VIEW_DEFAULTS });
 
 let host = null; // { getContainer, getContents, savePosition, getLang }
 let isPdf = false;
@@ -101,7 +106,16 @@ function writeStyle(doc, id, css) {
 // matches). reader.js stores it with each spot and only restores the pixel
 // offset when it matches (otherwise the CFI alone places you).
 export function readerLayoutKey() {
-  return isPdf ? "" : layoutKey(readerPrefs());
+  if (isPdf) return isDefaultPdfView(pdfView()) ? "" : "pdf-view";
+  return layoutKey(readerPrefs());
+}
+// Whether a spot's saved pixel offset can be trusted now. A PDF spot (a page
+// and how far down it) is exact at any size, so the offset is only an extra —
+// and in a trimmed or refitted view, where pages can still be re-measured as
+// they're first looked at, it's left out: the page and fraction alone place you.
+export function samePixelLayout(stored) {
+  if (isPdf && !isDefaultPdfView(pdfView())) return false;
+  return (stored || "") === readerLayoutKey();
 }
 
 // The background epub.js paints before the chapter's own styles land.
@@ -147,6 +161,7 @@ function setThemeColor(color) {
  */
 export function restyleReader() {
   if (!host) return;
+  host.setPdfView?.(); // a PDF's pages: colours and layout
   const restyle = () => {
     for (const c of host?.getContents?.() || []) {
       injectReaderTheme(c);

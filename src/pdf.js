@@ -21,6 +21,10 @@ import {
   pdfTitle, pdfDate, pdfSubjects, usefulOutline, pageLines, headingOutline, PDF_CHAPTERS_VERSION,
 } from "./lib/pdf.js";
 import { baseHref } from "./lib/chapters.js";
+import { PDF_GAPS, normalizePdfView } from "./lib/reader-prefs.js";
+import {
+  FULL, inkBox, padBox, typicalCrops, pageCrop, samplePages, toPageFrac, toCropFrac, fittedWidth, fitRatio,
+} from "./lib/pdf-view.js";
 import { cleanAuthor, cleanTitle } from "./lib/text.js";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
@@ -207,6 +211,43 @@ class PdfBook {
     closeDoc(this.doc);
     this.doc = null;
   }
+
+  // ---- Trimming the margins (lib/pdf-view.js) ----
+  // Each page's printed area, found once per page for as long as the book is
+  // open (`boxes`: page → padded box, or null for a blank page), and the book's
+  // typical crop, from a spread of sample pages (`typical()`, worked out once).
+  boxes = new Map();
+  async pageBox(n) {
+    if (this.boxes.has(n)) return this.boxes.get(n);
+    let found = null;
+    try {
+      const page = await this.doc.getPage(n);
+      const base = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: SCAN_WIDTH / base.width });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      await page.render({ canvas, canvasContext: ctx, viewport }).promise;
+      const ink = inkBox(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
+      canvas.width = canvas.height = 0;
+      found = padBox(ink, TRIM_PAD, base.height / base.width);
+    } catch {
+      // Unreadable (or the book closed meanwhile): leave the page whole.
+    }
+    this.boxes.set(n, found);
+    return found;
+  }
+  typicalNow = null; // once worked out: { odd, even }, or null (nothing printed)
+  typical() {
+    this.typicalTask ||= (async () => {
+      const pages = samplePages(this.doc?.numPages || 0);
+      const boxes = [];
+      for (const n of pages) boxes.push({ n, box: await this.pageBox(n) });
+      return (this.typicalNow = typicalCrops(boxes));
+    })();
+    return this.typicalTask;
+  }
 }
 
 // Page colours. Pages show as printed; "dark pages" (opt-in) redraws the
@@ -218,15 +259,20 @@ const MAX_PIXELS = 12e6; // per page bitmap
 const AHEAD = 2.5; // screens drawn ahead of the viewport…
 const BEHIND = 1.5; // …and behind it
 const KEEP = 5; // screens away before a drawn page is dropped
-export const MIN_ZOOM = 1; // fit the width
+// Zoom is measured in widths of the screen ("fit width" = 1), as it always
+// was, so a zoom saved per book keeps its meaning whatever the settings. The
+// "fitted" zoom — where a book opens, a double tap returns and the 0 key goes —
+// is the Open at setting's: 1 for fit width, the whole page's (below 1 on a
+// wide screen) for fit page.
 export const MAX_ZOOM = 4;
-const DOUBLE_TAP_ZOOM = 2.5;
+const DOUBLE_TAP_ZOOM = 2.5; // × the fitted zoom
 const DOUBLE_TAP_MS = 300; // the longest gap between the two taps of a double tap
 const ZOOM_ANIM_MS = 180;
-const clampZoom = (z) => {
-  const c = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
-  return c < 1.04 ? 1 : Math.round(c * 100) / 100;
-};
+// Trimming: the pages are looked at this many pixels wide, and the printed
+// area found there kept this far (of the page's width) clear all round.
+const SCAN_WIDTH = 200;
+const TRIM_PAD = 0.025;
+const sameCrop = (a, b) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 
 // The pages live in the app's own document, in the scroller itself: a pinch
 // or a pan lands on the scroller directly (inside a frame, sideways panning
@@ -235,10 +281,14 @@ const clampZoom = (z) => {
 // content hooks expect — the end-of-chapter card and its styles live there,
 // held in view (sticky) however far a zoomed page is panned.
 class PdfRendition {
-  constructor(book, host, { zoom = 1, colors = null } = {}) {
+  constructor(book, host, { zoom = 1, colors = null, view = null } = {}) {
     this.book = book;
-    this.zoom = clampZoom(zoom);
+    // A saved zoom of 1 (or none) is "fitted", whatever that is now.
+    this.fitted = !(zoom > 0) || zoom === 1;
+    this.base = 1;
+    this.zoom = this.fitted ? 1 : Math.min(MAX_ZOOM, zoom);
     this.colors = colors;
+    this.pdfView = normalizePdfView(view);
     this.listeners = new Map();
     this.contentHooks = [];
     this.hooks = { content: { register: (fn) => this.contentHooks.push(fn) } };
@@ -280,6 +330,7 @@ class PdfRendition {
     });
     this.gestures();
     this.lastWidth = c.clientWidth;
+    this.lastHeight = c.clientHeight;
     this.resizeObs = new ResizeObserver(() => this.resized());
     this.resizeObs.observe(c);
   }
@@ -335,6 +386,8 @@ class PdfRendition {
     const nums = [];
     for (let n = section.from; n <= section.to; n++) nums.push(n);
     const pages = await Promise.all(nums.map((n) => doc.getPage(n)));
+    // Trimmed, the pages are laid out at the book's typical crop from the start.
+    if (this.pdfView.trim) await this.book.typical();
     if (run !== this.run) return;
     this.teardown();
 
@@ -344,9 +397,17 @@ class PdfRendition {
       const box = document.createElement("div");
       box.className = "pdf-page";
       box.dataset.page = String(nums[i]);
+      // The whole page, of which the box shows the crop: what lies over the
+      // page (its links) is placed on it, so it stays put however it's trimmed.
+      const sheet = document.createElement("div");
+      sheet.className = "pdf-sheet";
+      box.appendChild(sheet);
       list.appendChild(box);
       const base = page.getViewport({ scale: 1 });
-      return { n: nums[i], page, box, ratio: base.height / base.width, baseWidth: base.width, drawn: 0, canvas: null, task: null, top: 0, left: 0, w: 0, h: 0 };
+      return {
+        n: nums[i], page, box, sheet, ratio: base.height / base.width, baseWidth: base.width, crop: FULL, shape: base.height / base.width,
+        drawn: 0, canvas: null, task: null, top: 0, left: 0, w: 0, h: 0,
+      };
     });
     const frame = document.createElement("iframe");
     frame.className = "pdf-end";
@@ -426,29 +487,93 @@ class PdfRendition {
           }
         });
       }
-      p.box.appendChild(link);
+      p.sheet.appendChild(link);
     }
   }
 
-  // Size every page for the current width and zoom. Fitted, a page keeps a
-  // small gutter; zoomed, it runs edge to edge, so the scroll stops exactly
-  // at the page's edges.
+  // Size every page for the screen, the zoom and the page view: each page
+  // shows its crop (the whole page, untrimmed), all at one width. Fitted, a
+  // page keeps the gutter of the chosen spacing; zoomed, it runs edge to edge,
+  // so the scroll stops exactly at the page's edges.
   layout() {
     const v = this.view;
     if (!v) return;
-    const cw = this.container.clientWidth || window.innerWidth;
-    const gutter = cw < 640 ? 6 : 24;
-    const fit = Math.min(cw - 2 * gutter, MAX_PAGE_W);
-    const pageW = Math.round(fit * this.zoom);
+    const c = this.container;
+    const cw = c.clientWidth || window.innerWidth;
+    const ch = c.clientHeight || window.innerHeight;
+    const space = PDF_GAPS[this.pdfView.gap];
+    for (const p of v.pages) {
+      p.crop = this.cropOf(p);
+      p.shape = (p.ratio * p.crop.h) / p.crop.w;
+    }
+    const fit = { width: cw, height: ch, side: space.side[cw < 640 ? 0 : 1], top: space.top, max: MAX_PAGE_W };
+    const widthFit = fittedWidth(fit);
+    const fitted = fittedWidth({ ...fit, fit: this.pdfView.fit, ratio: fitRatio(v.pages.map((p) => p.shape)) });
+    this.base = fitted / widthFit;
+    if (this.fitted || this.zoom < this.base) {
+      this.fitted = true;
+      this.zoom = this.base;
+    }
+    const pageW = this.fitted ? fitted : Math.round(widthFit * this.zoom);
+    v.list.style.gap = space.gap + "px";
+    v.list.style.paddingTop = space.top + "px";
     v.list.style.width = Math.max(cw, pageW) + "px";
     v.frame.style.width = cw + "px";
     for (const p of v.pages) {
       p.w = pageW;
-      p.h = Math.round(pageW * p.ratio);
+      p.h = Math.round(pageW * p.shape);
       p.box.style.width = p.w + "px";
       p.box.style.height = p.h + "px";
+      const k = p.crop;
+      Object.assign(p.sheet.style, {
+        left: (-k.x / k.w) * 100 + "%",
+        top: (-k.y / k.h) * 100 + "%",
+        width: 100 / k.w + "%",
+        height: 100 / k.h + "%",
+      });
+      this.placeCanvas(p);
     }
     this.measure();
+  }
+
+  // A page drawn at another crop than it now shows (trim just turned on or
+  // off) is placed where its part of the page now falls, until it's redrawn.
+  placeCanvas(p) {
+    const o = p.canvasCrop;
+    if (!p.canvas || !o) return;
+    const k = p.crop;
+    Object.assign(p.canvas.style, sameCrop(o, k) ? { left: "", top: "", width: "", height: "" } : {
+      left: ((o.x - k.x) / k.w) * 100 + "%",
+      top: ((o.y - k.y) / k.h) * 100 + "%",
+      width: (o.w / k.w) * 100 + "%",
+      height: (o.h / k.h) * 100 + "%",
+    });
+  }
+
+  // The part of a page shown: its crop when trimming (lib/pdf-view.js), else
+  // the whole page.
+  cropOf(p) {
+    if (!this.pdfView.trim) return FULL;
+    const b = this.book.boxes;
+    return pageCrop(p.n, b.has(p.n) ? b.get(p.n) : undefined, this.book.typicalNow);
+  }
+
+  // Lay the pages out again (a new page view, a page's crop worked out),
+  // keeping the line at the top of the screen where it is.
+  reflow() {
+    const v = this.view;
+    if (!v) return;
+    const c = this.container;
+    const loc = this.currentLocation();
+    const fx = c.scrollWidth > c.clientWidth ? (c.scrollLeft + c.clientWidth / 2) / c.scrollWidth : 0.5;
+    this.layout();
+    if (loc) {
+      const pos = parsePdfPos(loc.start.cfi);
+      const y = this.pageY(pos.page, pos.frac);
+      if (Math.abs(y - c.scrollTop) > 1) c.scrollTop = y;
+    }
+    c.scrollLeft = Math.max(0, Math.round(fx * c.scrollWidth - c.clientWidth / 2));
+    this.drawNear();
   }
 
   // Each page's place in the scroller's content.
@@ -471,10 +596,15 @@ class PdfRendition {
   }
 
   scrollToPage(page, frac) {
-    const v = this.view;
-    if (!v) return;
-    const p = page != null ? v.pages.find((x) => x.n === page) : null;
-    this.container.scrollTop = p ? Math.round(p.top + frac * p.h) : 0;
+    if (!this.view) return;
+    this.container.scrollTop = page != null ? this.pageY(page, frac) : 0;
+  }
+  // Where a spot (a page, and how far down the whole page) sits in the
+  // scroller — within the page's crop: a spot in a trimmed-off margin lands at
+  // the crop's edge.
+  pageY(page, frac) {
+    const p = this.view?.pages.find((x) => x.n === page);
+    return p ? Math.round(p.top + toCropFrac(p.crop, frac) * p.h) : 0;
   }
 
   // The page under a point of the screen (client coordinates), and where on
@@ -490,29 +620,50 @@ class PdfRendition {
     return { p: at, fx: (x - at.left) / at.w, fy: (y - at.top) / at.h, sx: clientX - r.left, sy: clientY - r.top };
   }
 
+  // A zoom held between the fitted one and MAX_ZOOM; within 4 % of fitted, it
+  // snaps to fitted.
+  clampZoom(z) {
+    const c = Math.min(MAX_ZOOM, Math.max(this.base, z));
+    return c < this.base * 1.04 ? this.base : Math.round(c * 100) / 100;
+  }
+  setZoom(z) {
+    this.fitted = z === this.base;
+    this.zoom = z;
+  }
+  // What's kept per book: 1 for fitted (whatever fitted is when it reopens),
+  // else the zoom itself (nudged off 1, which would read as fitted).
+  emitZoom() {
+    this.emit("zoomed", this.fitted ? 1 : this.zoom === 1 ? 1.001 : this.zoom);
+  }
+
   // Zoom to `zoom`, keeping the spot under (clientX, clientY) where it is.
   zoomAt(zoom, clientX, clientY) {
     const v = this.view;
-    const z = clampZoom(zoom);
-    if (!v || z === this.zoom) return;
+    if (!v) return;
+    const z = this.clampZoom(zoom);
+    if (z === this.zoom && (z === this.base) === this.fitted) return;
     const c = this.container;
     const r = c.getBoundingClientRect();
     const spot = this.spotAt(clientX ?? r.left + c.clientWidth / 2, clientY ?? r.top + c.clientHeight / 2);
-    this.zoom = z;
+    this.setZoom(z);
     this.layout();
     c.scrollLeft = Math.round(spot.p.left + spot.fx * spot.p.w - spot.sx);
     c.scrollTop = Math.round(spot.p.top + spot.fy * spot.p.h - spot.sy);
     this.drawNear();
     this.relocate();
-    this.emit("zoomed", z);
+    this.emitZoom();
   }
-  // Double tap: in to DOUBLE_TAP_ZOOM around the spot, or back to the fitted
-  // width when already zoomed. The pages are stretched there first (a quick
+  /** Back to the fitted size (the 0 key). */
+  fitZoom() {
+    this.zoomAt(this.base);
+  }
+  // Double tap: in to DOUBLE_TAP_ZOOM × fitted around the spot, or back to
+  // fitted when already zoomed. The pages are stretched there first (a quick
   // CSS transition), then laid out and redrawn at the new size.
   toggleZoomAt(clientX, clientY) {
     const v = this.view;
     if (!v || this.zooming) return;
-    const target = this.zoom > 1 ? 1 : DOUBLE_TAP_ZOOM;
+    const target = this.fitted ? this.clampZoom(this.base * DOUBLE_TAP_ZOOM) : this.base;
     const done = () => {
       this.zooming = false;
       if (this.view !== v) return;
@@ -550,15 +701,15 @@ class PdfRendition {
       const v = this.view;
       if (v) v.list.style.transform = "";
       if (!v || !g.moved) return;
-      const z = clampZoom(g.zoom * g.scale);
+      const z = this.clampZoom(g.zoom * g.scale);
       const r = c.getBoundingClientRect();
-      this.zoom = z;
+      this.setZoom(z);
       this.layout();
       c.scrollLeft = Math.round(g.spot.p.left + g.spot.fx * g.spot.p.w - (g.mx - r.left));
       c.scrollTop = Math.round(g.spot.p.top + g.spot.fy * g.spot.p.h - (g.my - r.top));
       this.drawNear();
       this.relocate();
-      this.emit("zoomed", z);
+      this.emitZoom();
     };
     c.addEventListener(
       "touchstart",
@@ -581,7 +732,7 @@ class PdfRendition {
         if (!pinch || e.touches.length !== 2) return;
         e.preventDefault();
         const m = mid(e.touches);
-        pinch.scale = clampZoom(pinch.zoom * (dist(e.touches) / pinch.d)) / pinch.zoom;
+        pinch.scale = this.clampZoom(pinch.zoom * (dist(e.touches) / pinch.d)) / pinch.zoom;
         pinch.mx = m.x;
         pinch.my = m.y;
         pinch.moved = true;
@@ -634,7 +785,8 @@ class PdfRendition {
   }
 
   drawKey(p) {
-    return `${p.w}|${this.colorKey()}`;
+    const k = p.crop;
+    return `${p.w}|${this.colorKey()}|${k.x},${k.y},${k.w},${k.h}`;
   }
 
   enqueue(p) {
@@ -652,16 +804,29 @@ class PdfRendition {
   }
 
   async draw(p) {
+    // Trimming: a page's own printed area is looked at before it's first
+    // drawn; one reaching past the book's typical crop widens its own, and the
+    // pages are laid out again around the line you're reading.
+    if (this.pdfView.trim && !this.book.boxes.has(p.n)) {
+      const view = this.view;
+      await this.book.pageBox(p.n);
+      if (this.view !== view || !this.pdfView.trim) return;
+      if (!sameCrop(this.cropOf(p), p.crop)) this.reflow();
+    }
     const key = this.drawKey(p);
     if (p.drawn === key) return;
+    // Only the crop is drawn: the page at the scale that makes the crop the
+    // box's width, shifted so the crop's corner is the canvas's.
+    const k = p.crop;
     const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-    let scale = (p.w / p.baseWidth) * dpr;
+    let scale = (p.w / (p.baseWidth * k.w)) * dpr;
     const px = p.w * dpr * p.h * dpr;
     if (px > MAX_PIXELS) scale *= Math.sqrt(MAX_PIXELS / px);
-    const viewport = p.page.getViewport({ scale });
+    const full = p.page.getViewport({ scale });
+    const viewport = k === FULL ? full : p.page.getViewport({ scale, offsetX: -k.x * full.width, offsetY: -k.y * full.height });
     const canvas = document.createElement("canvas");
-    canvas.width = Math.floor(viewport.width);
-    canvas.height = Math.floor(viewport.height);
+    canvas.width = Math.floor(full.width * k.w);
+    canvas.height = Math.floor(full.height * k.h);
     p.task = p.page.render({
       canvas,
       canvasContext: canvas.getContext("2d"),
@@ -679,8 +844,10 @@ class PdfRendition {
       p.canvas.width = p.canvas.height = 0;
       p.canvas.remove();
     }
-    p.box.appendChild(canvas);
+    p.box.insertBefore(canvas, p.sheet);
     p.canvas = canvas;
+    p.canvasCrop = k;
+    this.placeCanvas(p);
     p.drawn = key;
   }
 
@@ -733,7 +900,8 @@ class PdfRendition {
       }
       at = p;
     }
-    const frac = at.h ? Math.min(1, Math.max(0, (top - at.top) / at.h)) : 0;
+    // How far down the whole page (a trimmed page shows only its crop).
+    const frac = toPageFrac(at.crop, at.h ? (top - at.top) / at.h : 0);
     const vh = c.clientHeight || 1;
     const total = Math.max(1, Math.ceil(c.scrollHeight / vh));
     const page = Math.min(total, Math.max(1, Math.ceil((c.scrollTop + vh) / vh)));
@@ -745,13 +913,22 @@ class PdfRendition {
     return this.contents && this.view ? [this.contents] : [];
   }
 
-  // Page colours, keeping your place.
-  setPageView({ colors = this.colors } = {}) {
+  // Page colours and the page view (trim, fit, spacing), keeping your place.
+  // Resolves once the pages are laid out in them.
+  async setPageView({ colors = this.colors, view = this.pdfView } = {}) {
     const was = this.colorKey();
     this.colors = colors;
-    if (this.colorKey() === was) return;
-    this.paintPageColor();
-    this.drawNear();
+    if (this.colorKey() !== was) {
+      this.paintPageColor();
+      this.drawNear();
+    }
+    const next = normalizePdfView(view);
+    const now = this.pdfView;
+    if (next.trim === now.trim && next.fit === now.fit && next.gap === now.gap) return;
+    if (next.trim) await this.book.typical();
+    // Fitted stays fitted (to the new fit); a zoom stays what it was.
+    this.pdfView = next;
+    this.reflow();
   }
   colorKey() {
     return this.colors ? `${this.colors.background}/${this.colors.foreground}` : "";
@@ -766,16 +943,21 @@ class PdfRendition {
 
   resized() {
     const w = this.container.clientWidth;
+    const h = this.container.clientHeight;
     if (!this.view || !w) return;
-    if (w !== this.lastWidth) {
+    // Fitting the whole page, the height matters too — but not the few pixels
+    // a browser's bars come and go by.
+    const taller = this.pdfView.fit === "page" && Math.abs(h - this.lastHeight) > 60;
+    if (w !== this.lastWidth || taller) {
       this.lastWidth = w;
+      this.lastHeight = h;
       const loc = this.currentLocation();
       this.layout();
       if (loc) {
         const pos = parsePdfPos(loc.start.cfi);
         this.scrollToPage(pos.page, pos.frac);
       }
-      this.emit("resized", { width: w, height: this.container.clientHeight });
+      this.emit("resized", { width: w, height: h });
     }
     this.drawNear();
   }

@@ -1,29 +1,38 @@
 // =========================================================================
-// SETTINGS screen — the reading settings, reached from the Library header.
-// A live preview of the page sits pinned at the top (beside the list on a
-// desktop) while the list scrolls: Theme · Text · Page · PDF · Screen. The
-// bar's Reset brings back Ream's own look (and offers Undo until the next
-// change).
+// SETTINGS screen — reached from the Library header. Three tabs under the
+// bar: Books (Theme · Text · Page), PDF (page colours, trim, fit, spacing)
+// and General (app-wide: the screen's keep-awake). Books and PDF each pin a
+// live preview at the top (beside the list on a desktop) while the list
+// scrolls; General is the list alone. The bar's Reset brings back Ream's own
+// everything, all tabs (and offers Undo until the next change).
 //
 // Everything here is global (one look for every book), kept with the other
 // UI prefs: ui.readerPrefs (the page — src/lib/reader-prefs.js builds its
 // CSS), ui.pdfPages (the PDF page colours, the same setting as the reader
-// drawer's "Dark pages" switch) and ui.keepAwake (src/device.js).
+// drawer's "Dark pages" switch), ui.pdfView (how PDF pages are laid out —
+// src/pdf.js) and ui.keepAwake (src/device.js).
 //
-// The preview renders exactly like the reader: a sample passage in an iframe
-// styled with the real reader-theme.css plus the settings' generated CSS, at
-// real size. The reader sizes its text up from 768px of *window* width; the
-// preview pane can be narrower than the window, so its copy of the CSS has
-// that one media query pinned to whatever the reader would use right now.
+// The Books preview renders exactly like the reader: a sample passage in an
+// iframe styled with the real reader-theme.css plus the settings' generated
+// CSS, at real size. The reader sizes its text up from 768px of *window*
+// width; the preview pane can be narrower than the window, so its copy of the
+// CSS has that one media query pinned to whatever the reader would use now.
+// The PDF preview is the reader's own PDF renderer (src/pdf.js, loaded when
+// the tab is first shown) drawing a two-page sample PDF typeset in code
+// (src/lib/sample-pdf.js), at the boundary between its pages.
 // =========================================================================
 import { el, h } from "./dom.js";
 import { ui, saveUi } from "./state.js";
 import { go } from "./router.js";
 import {
-  READER_SETTINGS, THEMES, FONTS, SIZES, SPACINGS, PALETTES, AWAKE, DEFAULT_AWAKE,
-  normalizePrefs, normalizeAwake, isDefault, stepSize, prefsCss, themeCss,
+  READER_SETTINGS, THEMES, FONTS, SIZES, SPACINGS, PALETTES, AWAKE, DEFAULT_AWAKE, PDF_GAPS,
+  normalizePrefs, normalizeAwake, normalizePdfView, isDefault, isDefaultPdfView, stepSize, prefsCss, themeCss,
 } from "./lib/reader-prefs.js";
-import { READER_THEME_CSS, readerPrefs, pdfThemed, restyleReader } from "./readerprefs.js";
+import { PDF_CHAPTERS_VERSION } from "./lib/pdf.js";
+import { makeSamplePdf } from "./lib/sample-pdf.js";
+import { markSvg, MARK_W, MARK_H } from "./lib/ream-mark.js";
+import { showActionSheet } from "./sheets.js";
+import { READER_THEME_CSS, readerPrefs, pdfThemed, pdfColors, pdfView, restyleReader } from "./readerprefs.js";
 
 const THEME_LABEL = { dark: "Dark", sepia: "Sepia", light: "Light", black: "Black" };
 const WEIGHT_LABEL = [["light", "Light", 300], ["regular", "Regular", 400], ["bold", "Bold", 600]];
@@ -31,6 +40,25 @@ const SPACING_LABEL = { compact: "Compact", normal: "Normal", relaxed: "Relaxed"
 const SPACING_GAP = { compact: 4, normal: 5.5, relaxed: 7 };
 const WIDTH_LABEL = [["narrow", "Narrow", 8], ["normal", "Normal", 12], ["wide", "Wide", 16]];
 const AWAKE_LABEL = { 2: "2 min", 5: "5 min", 10: "10 min", always: "Always" };
+const GAP_LABEL = { none: "None", small: "Small", large: "Large" };
+const GAP_ICON = { none: 0, small: 2, large: 5 };
+
+// The tabs, in order. The last one shown is kept for the session (a trip to a
+// PDF and back finds the PDF tab still open); a fresh session opens on Books.
+const TABS = [
+  { id: "books", label: "Books" },
+  { id: "pdf", label: "PDF" },
+  { id: "general", label: "General" },
+];
+const TAB_KEY = "ream.settingsTab";
+let tab = (() => {
+  try {
+    const t = sessionStorage.getItem(TAB_KEY);
+    return TABS.some((x) => x.id === t) ? t : "books";
+  } catch {
+    return "books";
+  }
+})();
 
 // Frankenstein (1818), the opening of Chapter 1 — public domain, the same text
 // as the dev-seed copy (public/seed/frankenstein.epub).
@@ -39,6 +67,11 @@ const SAMPLE = [
   "As the circumstances of his marriage illustrate his character, I cannot refrain from relating them. One of his most intimate friends was a merchant who, from a flourishing state, fell, through numerous mischances, into poverty. This man, whose name was Beaufort, was of a proud and unbending disposition and could not bear to live in poverty and oblivion in the same country where he had formerly been distinguished for his rank and magnificence.",
   "Beaufort had taken effectual measures to conceal himself, and it was ten months before my father discovered his abode. Overjoyed at this discovery, he hastened to the house, which was situated in a mean street near the Reuss. But when he entered, misery and despair alone welcomed him.",
   "His daughter attended him with the greatest tenderness, but she saw with despair that their little fund was rapidly decreasing and that there was no other prospect of support. But Caroline Beaufort possessed a mind of an uncommon mould, and her courage rose to support her in her adversity.",
+];
+// …and how it runs on (the PDF preview's second page).
+const SAMPLE_MORE = [
+  "She procured plain work; she plaited straw and by various means contrived to earn a pittance scarcely sufficient to support life. Several months passed in this manner. Her father grew worse; her time was more entirely occupied in attending him; her means of subsistence decreased; and in the tenth month her father died in her arms, leaving her an orphan and a beggar.",
+  "This last blow overcame her, and she knelt by Beaufort's coffin weeping bitterly, when my father entered the chamber. He came like a protecting spirit to the poor girl, who committed herself to his care; and after the interment of his friend he conducted her to Geneva and placed her under the protection of a relation. Two years after this event Caroline became his wife.",
 ];
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 // The chapter, then the reader's own end-of-chapter card (reader.js builds
@@ -50,7 +83,7 @@ const READER_WIDE = matchMedia("(min-width: 768px)");
 
 // ---- State ----------------------------------------------------------------
 const awake = () => normalizeAwake(ui.keepAwake);
-const allDefault = () => isDefault(readerPrefs()) && !pdfThemed() && awake() === DEFAULT_AWAKE;
+const allDefault = () => isDefault(readerPrefs()) && !pdfThemed() && isDefaultPdfView(pdfView()) && awake() === DEFAULT_AWAKE;
 
 function setPrefs(change) {
   const next = normalizePrefs({ ...readerPrefs(), ...change });
@@ -61,14 +94,35 @@ function setUi(key, value) {
   ui[key] = value;
   changed();
 }
+function setPdfView(change) {
+  const next = normalizePdfView({ ...pdfView(), ...change });
+  ui.pdfView = isDefaultPdfView(next) ? undefined : next;
+  changed();
+}
+// Each tab's stored settings, and whether it is at Ream's defaults.
+const TAB_KEYS = { books: ["readerPrefs"], pdf: ["pdfPages", "pdfView"], general: ["keepAwake"] };
+const tabIsDefault = {
+  books: () => isDefault(readerPrefs()),
+  pdf: () => !pdfThemed() && isDefaultPdfView(pdfView()),
+  general: () => awake() === DEFAULT_AWAKE,
+};
 // What a reset replaced, offered back as Undo until the next change.
 let undo = null;
-function reset() {
-  undo = { readerPrefs: ui.readerPrefs, pdfPages: ui.pdfPages, keepAwake: ui.keepAwake };
-  ui.readerPrefs = undefined;
-  ui.pdfPages = undefined;
-  ui.keepAwake = undefined;
+function reset(keys) {
+  undo = Object.fromEntries(keys.map((k) => [k, ui[k]]));
+  for (const k of keys) ui[k] = undefined;
   changed(true);
+}
+// "Ream defaults" asks which: this tab, or all of them — offering only what
+// would change something.
+function askReset() {
+  const here = !tabIsDefault[tab]();
+  const elsewhere = TABS.some((t) => t.id !== tab && !tabIsDefault[t.id]());
+  const name = TABS.find((t) => t.id === tab).label;
+  const actions = [];
+  if (here) actions.push({ label: `Reset the ${name} tab`, onClick: () => reset(TAB_KEYS[tab]) });
+  if (elsewhere) actions.push({ label: "Reset all tabs", onClick: () => reset(Object.values(TAB_KEYS).flat()) });
+  showActionSheet(actions, { anchor: resetBtn });
 }
 function undoReset() {
   Object.assign(ui, undo);
@@ -79,6 +133,7 @@ function changed(keepUndo = false) {
   saveUi();
   restyleReader(); // a no-op unless a book is open
   paintPreview();
+  paintPdfPreview();
   renderList();
 }
 
@@ -92,6 +147,9 @@ export function mountSettingsButton() {
 let frame = null;
 let list = null;
 let resetBtn = null;
+let body = null;
+let tabBtns = null;
+let pdfHost = null;
 
 /** Draw the Settings screen (the router, on entering the route). */
 export function renderSettings() {
@@ -112,6 +170,22 @@ export function renderSettings() {
     READER_WIDE.addEventListener("change", paintPreview);
     list = h("div", { class: "set-list" });
     resetBtn = h("button", { class: "set-reset", type: "button" });
+    tabBtns = TABS.map((t) =>
+      h(
+        "button",
+        {
+          class: "set-tab",
+          type: "button",
+          role: "tab",
+          id: `set-tab-${t.id}`,
+          "aria-controls": "set-panel",
+          "data-tab": t.id,
+          onclick: () => showTab(t.id),
+        },
+        t.label
+      )
+    );
+    pdfHost = h("div", { class: "set-pdf-host", id: "set-pdf-host" });
     root.append(
       h(
         "div",
@@ -127,13 +201,18 @@ export function renderSettings() {
       ),
       h(
         "div",
-        { class: "set-body" },
+        { class: "set-tabs-wrap" },
+        h("div", { class: "set-tabs", role: "tablist", "aria-label": "Settings", onkeydown: tabKeys }, tabBtns)
+      ),
+      (body = h(
+        "div",
+        { class: "set-body", id: "set-panel", role: "tabpanel" },
         // The page sits on the screen as an object of its own — a card on a
         // darker ground, tagged, fading out where the text runs on — so it
         // never reads as part of the list.
         h(
           "div",
-          { class: "set-preview", "aria-label": "Preview of the page" },
+          { class: "set-preview set-preview--books", "aria-label": "Preview of the page" },
           h(
             "div",
             { class: "set-preview__page" },
@@ -142,13 +221,102 @@ export function renderSettings() {
             h("span", { class: "set-preview__tag", "aria-hidden": "true" }, "Preview")
           )
         ),
+        // A PDF's pages, drawn by the reader's own renderer, on the reader's
+        // surround (dark for pages as printed, else the theme's page).
+        h(
+          "div",
+          { class: "set-preview set-preview--pdf", "aria-label": "Preview of a PDF" },
+          h(
+            "div",
+            { class: "set-preview__page" },
+            // No "Preview" tag here: trimmed pages run to the card's edge, so
+            // it would sit on the text — and the page gap already says "pages".
+            pdfHost
+          )
+        ),
         list
-      )
+      ))
     );
   }
+  showTab(tab, { focus: false });
+}
+
+// ---- Tabs -----------------------------------------------------------------
+function showTab(id, { focus = true } = {}) {
+  const changedTab = id !== tab;
+  tab = id;
+  try {
+    sessionStorage.setItem(TAB_KEY, id);
+  } catch {
+    /* private mode: kept for this visit only */
+  }
+  for (const b of tabBtns) {
+    const on = b.dataset.tab === id;
+    b.setAttribute("aria-selected", String(on));
+    b.tabIndex = on ? 0 : -1;
+    b.classList.toggle("is-on", on);
+    if (on && focus && changedTab) b.focus();
+  }
+  body.dataset.tab = id;
+  body.setAttribute("aria-labelledby", `set-tab-${id}`);
   paintPreview();
+  if (id === "pdf") mountPdfPreview();
   renderList();
   list.scrollTop = 0;
+}
+// Arrow keys move along the tabs (and show each), Home / End to the ends.
+function tabKeys(e) {
+  const i = TABS.findIndex((t) => t.id === tab);
+  const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 }[e.key];
+  if (to == null) return;
+  e.preventDefault();
+  showTab(TABS[(to + TABS.length) % TABS.length].id);
+}
+
+// ---- The PDF preview --------------------------------------------------------
+// Two book pages (Chapter 1 of the sample, run on), opened by the reader's
+// PDF renderer the first time the tab shows. It isn't a page to read — the
+// view holds still at the boundary between the pages, where the colours,
+// the trim, the fit and the space between pages all show.
+let pdfPv = null; // the rendition, once open
+let pdfOpening = null;
+function mountPdfPreview() {
+  pdfOpening ||= (async () => {
+    try {
+      const { openPdfBook } = await import("./pdf.js");
+      const bytes = makeSamplePdf({ title: "Frankenstein", head: "FRANKENSTEIN", chapter: "Chapter 1", paragraphs: [...SAMPLE, ...SAMPLE_MORE] });
+      const book = await openPdfBook(bytes.buffer, {
+        chapters: [{ label: "Chapter 1", href: "p1", depth: 0 }],
+        chaptersVersion: PDF_CHAPTERS_VERSION,
+      });
+      const r = book.renderTo("set-pdf-host", { colors: pdfColors(), view: pdfView() });
+      await r.display("p1");
+      pdfPv = r;
+      paintPdfPreview();
+    } catch (err) {
+      console.warn("PDF preview:", err);
+    }
+  })();
+  return pdfOpening;
+}
+let pdfPaint = 0;
+function paintPdfPreview() {
+  if (!pdfHost) return;
+  const shown = pdfThemed() ? readerPrefs().theme : "dark";
+  pdfHost.parentElement.style.setProperty("--pv-page", PALETTES[shown].page);
+  if (!pdfPv) return;
+  const run = ++pdfPaint;
+  pdfPv.setPageView({ colors: pdfColors(), view: pdfView() }).then(() => run === pdfPaint && holdPdfPreview());
+}
+// Fit page: the whole first page, from its top. Fit width: the end of the
+// first page and the start of the second, the gap between them mid-window.
+function holdPdfPreview() {
+  const c = pdfPv?.manager?.container;
+  const second = c?.querySelector('.pdf-page[data-page="2"]');
+  if (!second) return;
+  if (pdfView().fit === "page") c.scrollTop = 0;
+  else c.scrollTop = Math.max(0, second.getBoundingClientRect().top - c.getBoundingClientRect().top + c.scrollTop - c.clientHeight * 0.55);
+  c.scrollLeft = 0;
 }
 
 // The preview's styles: the reader's own theme and overrides, as the reader
@@ -175,195 +343,268 @@ function loadFaces() {
   document.head.append(h("style", { id: "ream-reader-faces" }, faces.join("\n")));
 }
 
-// The bar's Reset: dimmed while everything is Ream's own; Undo right after.
+// The face "System" stands for here, named under it (a sans in the UI's own
+// face otherwise reads as a label, not a typeface). Null when unknown.
+const SYSTEM_FACE = (() => {
+  const ua = navigator.userAgent;
+  if (/iPhone|iPad|iPod|Macintosh/.test(ua)) return "San Francisco";
+  if (/Android|CrOS/.test(ua)) return "Roboto";
+  if (/Windows/.test(ua)) return "Segoe UI";
+  return null;
+})();
+
+// The bar's "Ream defaults", with the Ream mark: dimmed while everything is
+// already Ream's own; Undo right after a reset.
+const MARK_ICON = `<svg class="set-reset__mark" viewBox="0 0 ${MARK_W} ${MARK_H}" width="17" height="16" aria-hidden="true">${markSvg()}</svg>`;
 function paintReset() {
   const u = !!undo;
-  resetBtn.textContent = u ? "Undo" : "Reset";
-  resetBtn.setAttribute("aria-label", u ? "Undo the reset" : "Reset to Ream’s defaults");
-  resetBtn.title = u ? "Bring back the settings you had" : "Back to Ream’s own look";
+  resetBtn.innerHTML = u ? "Undo" : `${MARK_ICON}<span class="set-reset__long">Ream defaults</span><span class="set-reset__short">Defaults</span>`;
+  resetBtn.setAttribute("aria-label", u ? "Undo the reset" : "Reset to Ream defaults");
+  resetBtn.title = u ? "Bring back the settings you had" : "Back to Ream’s own look — this tab or all of them";
   resetBtn.disabled = !u && allDefault();
-  resetBtn.onclick = u ? undoReset : reset;
+  resetBtn.onclick = u ? undoReset : askReset;
 }
 
 // ---- The list -------------------------------------------------------------
 function renderList() {
   if (!list) return;
   paintReset();
-  const p = readerPrefs();
-  const own = p.original;
   // Keep the scroll and the keyboard focus across the redraw.
   const scroll = list.scrollTop;
   const focusKey = list.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+  list.replaceChildren(h("div", { class: "set-content" }, ...(tab === "pdf" ? pdfSections() : tab === "general" ? generalSections() : bookSections())));
+  list.scrollTop = scroll;
+  if (focusKey) {
+    const again = list.querySelector(`[data-key="${CSS.escape(focusKey)}"]`);
+    (again && !again.disabled ? again : list.querySelector(".set-content"))?.focus?.();
+  }
+}
+
+// Books: Theme · Text · Page.
+function bookSections() {
+  const p = readerPrefs();
+  const own = p.original;
 
   const font = FONTS[p.font];
   // A face with no light cut: Light can't be had, and the default Light
   // shows as the Regular it really is.
   const noLight = !own && !font.light;
   const weight = noLight && p.weight === "light" ? "regular" : p.weight;
-  list.replaceChildren(
-    h(
-      "div",
-      { class: "set-content" },
-      section(
-        "Theme",
+  return [
+    section(
+      "Theme",
+      h(
+        "div",
+        { class: "set-themes", role: "radiogroup", "aria-label": "Theme" },
+        THEMES.map((t) => {
+          const c = PALETTES[t];
+          return option(
+            { class: "set-theme", key: `theme:${t}`, on: p.theme === t, label: THEME_LABEL[t], pick: () => setPrefs({ theme: t }) },
+            h("span", { class: "set-theme__page", style: `background:${c.page};color:${c.heading}`, "aria-hidden": "true" },
+              h("span", { class: "set-theme__aa", style: `font-family:${own ? FONTS.noto.stack : font.stack}` }, "Aa"),
+              h("span", { class: "set-theme__line", style: `background:${c.text}` }),
+              h("span", { class: "set-theme__line set-theme__line--short", style: `background:${c.text}` })
+            ),
+            h("span", { class: "set-theme__name" }, THEME_LABEL[t])
+          );
+        })
+      )
+    ),
+    section(
+      "Text",
+      h(
+        "div",
+        { class: "set-card" },
         h(
           "div",
-          { class: "set-themes", role: "radiogroup", "aria-label": "Theme" },
-          THEMES.map((t) => {
-            const c = PALETTES[t];
-            return option(
-              { class: "set-theme", key: `theme:${t}`, on: p.theme === t, label: THEME_LABEL[t], pick: () => setPrefs({ theme: t }) },
-              h("span", { class: "set-theme__page", style: `background:${c.page};color:${c.heading}`, "aria-hidden": "true" },
-                h("span", { class: "set-theme__aa", style: `font-family:${own ? FONTS.noto.stack : font.stack}` }, "Aa"),
-                h("span", { class: "set-theme__line", style: `background:${c.text}` }),
-                h("span", { class: "set-theme__line set-theme__line--short", style: `background:${c.text}` })
-              ),
-              h("span", { class: "set-theme__name" }, THEME_LABEL[t])
-            );
-          })
-        )
-      ),
-      section(
-        "Text",
-        h(
-          "div",
-          { class: "set-card" },
+          { class: "set-row set-row--stack" + (own ? " is-off" : "") },
+          rowHead("Typeface", own ? "Set by the book" : null),
           h(
             "div",
-            { class: "set-row set-row--stack" + (own ? " is-off" : "") },
-            rowHead("Typeface", own ? "Set by the book" : null),
-            h(
-              "div",
-              { class: "set-fonts", role: "radiogroup", "aria-label": "Typeface" },
-              Object.entries(FONTS).map(([k, f]) =>
-                option(
-                  { class: "set-font", key: `font:${k}`, on: p.font === k, label: f.label, disabled: own, pick: () => setPrefs({ font: k }) },
-                  h("span", { style: `font-family:${f.stack}` }, f.label)
-                )
+            { class: "set-fonts", role: "radiogroup", "aria-label": "Typeface" },
+            Object.entries(FONTS).map(([k, f]) =>
+              option(
+                { class: "set-font", key: `font:${k}`, on: p.font === k, label: f.label, disabled: own, pick: () => setPrefs({ font: k }) },
+                h("span", { style: `font-family:${f.stack}` }, f.label),
+                k === "system" && SYSTEM_FACE ? h("span", { class: "set-font__note" }, SYSTEM_FACE) : null
               )
             )
-          ),
-          h(
-            "div",
-            { class: "set-row" },
-            rowHead("Size"),
-            h(
-              "div",
-              { class: "set-stepper" },
-              h("button", {
-                class: "set-stepper__btn", type: "button", "aria-label": "Smaller text", "data-key": "size:-",
-                disabled: p.size === SIZES[0], onclick: () => setPrefs({ size: stepSize(p.size, -1) }),
-              }, h("span", { class: "set-stepper__a set-stepper__a--sm", "aria-hidden": "true" }, "A")),
-              h("span", { class: "set-stepper__val", "aria-live": "polite" }, `${p.size} %`),
-              h("button", {
-                class: "set-stepper__btn", type: "button", "aria-label": "Larger text", "data-key": "size:+",
-                disabled: p.size === SIZES.at(-1), onclick: () => setPrefs({ size: stepSize(p.size, 1) }),
-              }, h("span", { class: "set-stepper__a set-stepper__a--lg", "aria-hidden": "true" }, "A"))
-            )
-          ),
-          h(
-            "div",
-            { class: "set-row set-row--stack" },
-            rowHead("Weight", noLight ? `${font.label} has no light weight.` : null),
-            seg(
-              "Weight",
-              "weight",
-              WEIGHT_LABEL.map(([k, label, w]) => [k, h("span", { style: `font-weight:${w}` }, label), label, noLight && k === "light"]),
-              weight,
-              (weight) => setPrefs({ weight })
-            )
-          ),
-          h(
-            "div",
-            { class: "set-row set-row--stack" },
-            rowHead("Line spacing"),
-            seg(
-              "Line spacing",
-              "spacing",
-              Object.keys(SPACINGS).map((k) => [k, [icon(spacingIcon(SPACING_GAP[k])), SPACING_LABEL[k]], SPACING_LABEL[k]]),
-              p.spacing,
-              (spacing) => setPrefs({ spacing })
-            )
           )
-        )
-      ),
-      section(
-        "Page",
+        ),
         h(
           "div",
-          { class: "set-card" },
+          { class: "set-row" },
+          rowHead("Size"),
           h(
             "div",
-            { class: "set-row set-row--stack" },
-            rowHead("Width"),
-            seg("Width", "width", WIDTH_LABEL.map(([k, label, w]) => [k, [icon(widthIcon(w)), label], label]), p.width, (width) => setPrefs({ width }))
-          ),
-          h(
-            "div",
-            { class: "set-row set-row--stack" + (own ? " is-off" : "") },
-            rowHead("Paragraphs", own ? "Set by the book" : null),
-            seg(
-              "Paragraphs",
-              "paragraphs",
-              [
-                ["spaced", [icon(paraIcon(false)), "Spaced"], "Spaced"],
-                ["indented", [icon(paraIcon(true)), "Indented"], "Indented"],
-              ],
-              p.paragraphs,
-              (paragraphs) => setPrefs({ paragraphs }),
-              own
-            )
-          ),
-          toggle("Justify", "justify", p.justify, () => setPrefs({ justify: !p.justify }), { disabled: own, hint: own ? "Set by the book" : null }),
-          toggle("Hyphenate", "hyphenate", p.hyphenate, () => setPrefs({ hyphenate: !p.hyphenate })),
-          toggle("Keep the book’s own formatting", "original", own, () => setPrefs({ original: !own }), {
-            hint: "Its typeface, alignment, indents and spacing. Colours and size still apply.",
-          })
-        )
-      ),
-      section(
-        "PDF",
-        h(
-          "div",
-          { class: "set-card" },
-          h(
-            "div",
-            { class: "set-row set-row--stack" },
-            rowHead("Page colours"),
-            seg(
-              "Page colours",
-              "pdf",
-              [
-                ["original", "As printed", "As printed"],
-                ["dark", "Theme colours", "In the theme’s colours"],
-              ],
-              pdfThemed() ? "dark" : "original",
-              (v) => setUi("pdfPages", v === "dark" ? "dark" : undefined)
-            )
+            { class: "set-stepper" },
+            h("button", {
+              class: "set-stepper__btn", type: "button", "aria-label": "Smaller text", "data-key": "size:-",
+              disabled: p.size === SIZES[0], onclick: () => setPrefs({ size: stepSize(p.size, -1) }),
+            }, h("span", { class: "set-stepper__a set-stepper__a--sm", "aria-hidden": "true" }, "A")),
+            h("span", { class: "set-stepper__val", "aria-live": "polite" }, `${p.size} %`),
+            h("button", {
+              class: "set-stepper__btn", type: "button", "aria-label": "Larger text", "data-key": "size:+",
+              disabled: p.size === SIZES.at(-1), onclick: () => setPrefs({ size: stepSize(p.size, 1) }),
+            }, h("span", { class: "set-stepper__a set-stepper__a--lg", "aria-hidden": "true" }, "A"))
           )
-        )
-      ),
-      section(
-        "Screen",
+        ),
         h(
           "div",
-          { class: "set-card" },
-          h(
-            "div",
-            { class: "set-row set-row--stack" },
-            rowHead("Keep the screen awake", "While reading, after your last scroll or tap."),
-            seg("Keep the screen awake", "awake", AWAKE.map((k) => [k, AWAKE_LABEL[k], AWAKE_LABEL[k]]), awake(), (v) => setUi("keepAwake", v === DEFAULT_AWAKE ? undefined : v))
+          { class: "set-row set-row--stack" },
+          rowHead("Weight", noLight ? `${font.label} has no light weight.` : null),
+          seg(
+            "Weight",
+            "weight",
+            WEIGHT_LABEL.map(([k, label, w]) => [k, h("span", { style: `font-weight:${w}` }, label), label, noLight && k === "light"]),
+            weight,
+            (weight) => setPrefs({ weight })
+          )
+        ),
+        h(
+          "div",
+          { class: "set-row set-row--stack" },
+          rowHead("Line spacing"),
+          seg(
+            "Line spacing",
+            "spacing",
+            Object.keys(SPACINGS).map((k) => [k, [icon(spacingIcon(SPACING_GAP[k])), SPACING_LABEL[k]], SPACING_LABEL[k]]),
+            p.spacing,
+            (spacing) => setPrefs({ spacing })
           )
         )
       )
-    )
-  );
+    ),
+    section(
+      "Page",
+      h(
+        "div",
+        { class: "set-card" },
+        h(
+          "div",
+          { class: "set-row set-row--stack" },
+          rowHead("Width"),
+          seg("Width", "width", WIDTH_LABEL.map(([k, label, w]) => [k, [icon(widthIcon(w)), label], label]), p.width, (width) => setPrefs({ width }))
+        ),
+        h(
+          "div",
+          { class: "set-row set-row--stack" + (own ? " is-off" : "") },
+          rowHead("Paragraphs", own ? "Set by the book" : null),
+          seg(
+            "Paragraphs",
+            "paragraphs",
+            [
+              ["spaced", [icon(paraIcon(false)), "Spaced"], "Spaced"],
+              ["indented", [icon(paraIcon(true)), "Indented"], "Indented"],
+            ],
+            p.paragraphs,
+            (paragraphs) => setPrefs({ paragraphs }),
+            own
+          )
+        ),
+        toggle("Justify", "justify", p.justify, () => setPrefs({ justify: !p.justify }), { disabled: own, hint: own ? "Set by the book" : null }),
+        toggle("Hyphenate", "hyphenate", p.hyphenate, () => setPrefs({ hyphenate: !p.hyphenate })),
+        toggle("Keep the book’s own formatting", "original", own, () => setPrefs({ original: !own }), {
+          hint: "Its typeface, alignment, indents and spacing. Colours and size still apply.",
+        })
+      )
+    ),
+  ];
+}
 
-  list.scrollTop = scroll;
-  if (focusKey) {
-    const again = list.querySelector(`[data-key="${CSS.escape(focusKey)}"]`);
-    (again && !again.disabled ? again : list.querySelector(".set-content"))?.focus?.();
-  }
+// PDF: the page colours (with the theme they follow, which is the Books
+// tab's), then how the pages are laid out.
+function pdfSections() {
+  const themed = pdfThemed();
+  const theme = readerPrefs().theme;
+  const v = pdfView();
+  return [
+    section(
+      "Colours",
+      h(
+        "div",
+        { class: "set-card" },
+        h(
+          "div",
+          { class: "set-row set-row--stack" },
+          rowHead("Page colours"),
+          seg(
+            "Page colours",
+            "pdf",
+            [
+              ["original", "As printed", "As printed"],
+              ["dark", "Theme colours", "In the theme’s colours"],
+            ],
+            themed ? "dark" : "original",
+            (c) => setUi("pdfPages", c === "dark" ? "dark" : undefined)
+          )
+        ),
+        themed
+          ? h(
+              "div",
+              { class: "set-row set-row--theme" },
+              h(
+                "span",
+                { class: "set-themeline" },
+                h("span", { class: "set-themeline__swatch", style: `background:${PALETTES[theme].page}`, "aria-hidden": "true" }),
+                h("span", { class: "set-themeline__text" }, "Theme · ", h("b", null, THEME_LABEL[theme]))
+              ),
+              h("button", { class: "set-link", type: "button", "data-key": "pdf:theme", "aria-label": "Change the theme (Books)", onclick: () => showTab("books") }, "Change")
+            )
+          : null
+      )
+    ),
+    section(
+      "Layout",
+      h(
+        "div",
+        { class: "set-card" },
+        toggle("Trim margins", "trim", v.trim, () => setPdfView({ trim: !v.trim }), {
+          hint: "Hide each page’s blank margins, so the text fills the width.",
+        }),
+        h(
+          "div",
+          { class: "set-row set-row--stack" },
+          rowHead("Open at"),
+          seg(
+            "Open at",
+            "fit",
+            [
+              ["width", [icon(fitIcon(false)), "Fit width"], "Fit width"],
+              ["page", [icon(fitIcon(true)), "Fit page"], "Fit page"],
+            ],
+            v.fit,
+            (fit) => setPdfView({ fit })
+          )
+        ),
+        h(
+          "div",
+          { class: "set-row set-row--stack" },
+          rowHead("Space between pages"),
+          seg("Space between pages", "gap", Object.keys(PDF_GAPS).map((k) => [k, [icon(gapIcon(GAP_ICON[k])), GAP_LABEL[k]], GAP_LABEL[k]]), v.gap, (gap) => setPdfView({ gap }))
+        )
+      )
+    ),
+  ];
+}
+
+// General: the app's own settings, whatever you read — one section each.
+function generalSections() {
+  return [
+    section(
+      "Screen",
+      h(
+        "div",
+        { class: "set-card" },
+        h(
+          "div",
+          { class: "set-row set-row--stack" },
+          rowHead("Keep the screen awake", "While reading, after your last scroll or tap."),
+          seg("Keep the screen awake", "awake", AWAKE.map((k) => [k, AWAKE_LABEL[k], AWAKE_LABEL[k]]), awake(), (v) => setUi("keepAwake", v === DEFAULT_AWAKE ? undefined : v))
+        )
+      )
+    ),
+  ];
 }
 
 // ---- Pieces ---------------------------------------------------------------
@@ -433,6 +674,17 @@ const svgOf = (paths) =>
 const spacingIcon = (gap) => svgOf([12 - gap, 12, 12 + gap].map((y) => `<path d="M5 ${y}h14"/>`).join(""));
 // The column: three lines as wide as the setting.
 const widthIcon = (w) => svgOf([7, 12, 17].map((y) => `<path d="M${12 - w / 2} ${y}h${w}"/>`).join(""));
+// Fit: a page with arrows across it (width) or down it (page).
+const fitIcon = (page) =>
+  svgOf(
+    '<rect x="6" y="3.5" width="12" height="17" rx="1.5"/>' +
+      (page ? '<path d="M12 7.5v9M10 9.5l2-2 2 2M10 14.5l2 2 2-2"/>' : '<path d="M8.5 12h7M10.5 10l-2 2 2 2M13.5 10l2 2-2 2"/>')
+  );
+// Two pages, one above the other, `gap` apart.
+const gapIcon = (gap) => {
+  const h1 = (18 - gap) / 2;
+  return svgOf(`<rect x="6" y="3" width="12" height="${h1}" rx="1"/><rect x="6" y="${3 + h1 + gap}" width="12" height="${h1}" rx="1"/>`);
+};
 // Paragraphs: a gap between two blocks, or an indented first line.
 const paraIcon = (indent) =>
   svgOf(
