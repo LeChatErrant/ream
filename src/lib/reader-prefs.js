@@ -23,13 +23,20 @@ export const READER_SETTINGS = true;
 export const THEMES = ["dark", "sepia", "light", "black"];
 
 // Typefaces, in display order. `light`: the face has a light (300) cut —
-// Georgia and Merriweather don't, so Settings disables Light for them (and the
-// default Light reads as Regular there).
+// Noto Serif and Merriweather don't, so Settings disables Light for them (and
+// the default Light reads as Regular there).
+//
+// Every face ships with the app (public/fonts, declared in reader-theme.css),
+// so a choice looks the same on every device — except System, which is the
+// device's own face by definition. Noto Serif is Android's own serif (its
+// exact 1.070 files): the face the default "Georgia, serif" really drew on
+// Android, where Georgia doesn't exist. It is also the fallback behind the
+// other serifs, for the scripts they don't cover (Cyrillic, Greek).
 export const FONTS = {
-  georgia: { label: "Georgia", stack: "Georgia, serif", light: false },
-  spectral: { label: "Spectral", stack: '"Spectral", Georgia, serif', light: true },
-  merriweather: { label: "Merriweather", stack: '"Merriweather", Georgia, serif', light: false },
-  literata: { label: "Literata", stack: '"Literata", Georgia, serif', light: true },
+  noto: { label: "Noto Serif", stack: '"Noto Serif", serif', light: false },
+  spectral: { label: "Spectral", stack: '"Spectral", "Noto Serif", serif', light: true },
+  merriweather: { label: "Merriweather", stack: '"Merriweather", "Noto Serif", serif', light: false },
+  literata: { label: "Literata", stack: '"Literata", "Noto Serif", serif', light: true },
   inter: {
     label: "Inter",
     stack: '"Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
@@ -74,7 +81,9 @@ export const PARAGRAPHS = ["spaced", "indented"];
 
 export const DEFAULTS = Object.freeze({
   theme: "dark",
-  font: "georgia",
+  // A setting saved as "georgia" (the face before Noto Serif shipped) is no
+  // longer a choice, so it reads as this default — the same face on Android.
+  font: "noto",
   size: 100,
   weight: "light",
   spacing: "normal",

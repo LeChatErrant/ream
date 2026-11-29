@@ -78,7 +78,7 @@ describe("reader prefs: cleaning", () => {
   it("knows every theme and font", () => {
     expect(THEMES).toEqual(["dark", "sepia", "light", "black"]);
     expect(Object.keys(FONTS)).toEqual([
-      "georgia",
+      "noto",
       "spectral",
       "merriweather",
       "literata",
@@ -87,6 +87,21 @@ describe("reader prefs: cleaning", () => {
       "system",
     ]);
     expect(FONTS.legible.label).toBe("Legible");
+  });
+
+  it("every serif falls back to the bundled Noto Serif, never an unbundled face", () => {
+    for (const [k, f] of Object.entries(FONTS)) {
+      if (k === "system") continue; // the device's own face, by design
+      expect(f.stack, k).not.toMatch(/Georgia/);
+      if (f.stack.endsWith("serif") && !f.stack.endsWith("sans-serif"))
+        expect(f.stack, k).toContain('"Noto Serif"');
+    }
+  });
+
+  it('a setting saved as "georgia" (before Noto Serif) reads as the default', () => {
+    expect(normalizePrefs({ font: "georgia" }).font).toBe("noto");
+    expect(DEFAULTS.font).toBe("noto");
+    expect(isDefault(normalizePrefs({ font: "georgia" }))).toBe(true);
   });
 });
 
@@ -118,7 +133,7 @@ describe("reader prefs: text", () => {
   });
 
   it("a typeface swaps the theme's one face variable", () => {
-    expect(css({ font: "literata" })).toBe(':root { --reader-serif: "Literata", Georgia, serif; }');
+    expect(css({ font: "literata" })).toBe(':root { --reader-serif: "Literata", "Noto Serif", serif; }');
     expect(css({ font: "spectral" })).toContain('"Spectral"');
     expect(css({ font: "merriweather" })).toContain('"Merriweather"');
     expect(css({ font: "inter" })).toContain('"Inter", system-ui');

@@ -106,7 +106,7 @@ test.describe("settings", () => {
     await openSettings(page);
     const p = preview(page).locator("p").first();
 
-    // Georgia has no light cut: Light can't be picked, Regular is what shows.
+    // Noto Serif has no light cut: Light can't be picked, Regular is what shows.
     await expect(page.locator("[data-key='weight:light']")).toBeDisabled();
     await expect(page.locator("[data-key='weight:regular']")).toHaveAttribute("aria-checked", "true");
 

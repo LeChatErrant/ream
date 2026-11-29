@@ -25,9 +25,10 @@ Everything runs locally in the browser — no book ever leaves your device.
   the list, or beside it on a desktop. One look for every book:
   - **Theme** — Dark (the original), Sepia, Light or Black (OLED); while
     reading, the reader's bars, background and menu mark follow the page
-  - **Text** — typeface (Georgia, Spectral, Merriweather, Literata, Inter,
-    Atkinson Hyperlegible as "Legible", all bundled for offline use, or the
-    device's own System face), size (80–170 %), weight (light / regular /
+  - **Text** — typeface (Noto Serif — the default, Android's own serif —
+    Spectral, Merriweather, Literata, Inter, Atkinson Hyperlegible as
+    "Legible", all bundled so they look the same on every device and offline,
+    or the device's own System face), size (80–170 %), weight (light / regular /
     bold; Light is disabled for faces without a light cut), line spacing
   - **Page** — width (narrow / normal / wide), spaced or indented paragraphs,
     justify, hyphenate, and *keep the book's own formatting* (its typeface,

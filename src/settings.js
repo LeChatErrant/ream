@@ -214,7 +214,7 @@ function renderList() {
             return option(
               { class: "set-theme", key: `theme:${t}`, on: p.theme === t, label: THEME_LABEL[t], pick: () => setPrefs({ theme: t }) },
               h("span", { class: "set-theme__page", style: `background:${c.page};color:${c.heading}`, "aria-hidden": "true" },
-                h("span", { class: "set-theme__aa", style: `font-family:${own ? FONTS.georgia.stack : font.stack}` }, "Aa"),
+                h("span", { class: "set-theme__aa", style: `font-family:${own ? FONTS.noto.stack : font.stack}` }, "Aa"),
                 h("span", { class: "set-theme__line", style: `background:${c.text}` }),
                 h("span", { class: "set-theme__line set-theme__line--short", style: `background:${c.text}` })
               ),

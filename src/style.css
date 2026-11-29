@@ -46,7 +46,7 @@
      info page borrows it for titles and descriptions. EASY REVERT: set this
      back to `"Merriweather", Georgia, serif` — the Merriweather @font-face
      below is kept for exactly that. */
-  --font-serif: "Spectral", Georgia, serif;
+  --font-serif: "Spectral", "Noto Serif", serif;
   --font-mono: ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Consolas, monospace;
   --cover-ph: repeating-linear-gradient(135deg, #333a47 0 4px, #2b313d 4px 8px);
 }
@@ -2888,7 +2888,7 @@ button.st-cal__day { cursor: pointer; -webkit-tap-highlight-color: transparent; 
 .set-seg__icon, .set-seg__icon svg { display: block; flex: none; }
 .set-stepper__btn { width: 52px; }
 .set-stepper__btn:disabled { opacity: 0.35; cursor: default; }
-.set-stepper__a { font-family: Georgia, serif; line-height: 1; color: var(--text-secondary); }
+.set-stepper__a { font-family: "Noto Serif", serif; line-height: 1; color: var(--text-secondary); }
 .set-stepper__a--sm { font-size: 15px; }
 .set-stepper__a--lg { font-size: 22px; }
 .set-stepper__val {
@@ -2899,7 +2899,7 @@ button.st-cal__day { cursor: pointer; -webkit-tap-highlight-color: transparent; 
   color: var(--text-secondary);
 }
 .set-seg__opt:disabled, .set-font:disabled { cursor: default; }
-/* One choice the current face can't give (Light in Georgia). */
+/* One choice the current face can't give (Light in Noto Serif). */
 .set-seg__opt:disabled:not(.is-on) { opacity: 0.35; }
 .set-row.is-off .set-seg__opt:disabled { opacity: 1; } /* the whole row is already dimmed */
 @media (hover: hover) {
