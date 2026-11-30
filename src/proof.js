@@ -553,23 +553,28 @@ function injectStyle(doc) {
   if (doc.getElementById("ream-proof")) return;
   const s = doc.createElement("style");
   s.id = "ream-proof";
+  // Colours as "r, g, b" variables: the reading theme's stylesheet
+  // (lib/reader-prefs.js) sets darker ones for paper; these are the dark page's.
+  const P = "var(--ream-proof, 143, 179, 255)";
+  const OK = "var(--ream-ok, 127, 183, 164)";
+  const DEL = "var(--ream-del, 217, 112, 102)";
   s.textContent = `
-    .proof-mark { background: rgba(143, 179, 255, 0.12); border-bottom: 1.5px dotted rgba(143, 179, 255, 0.85); border-radius: 2px; cursor: pointer; }
-    .proof-mark:hover, .proof-mark.is-active { background: rgba(143, 179, 255, 0.26); }
+    .proof-mark { background: rgba(${P}, 0.12); border-bottom: 1.5px dotted rgba(${P}, 0.85); border-radius: 2px; cursor: pointer; }
+    .proof-mark:hover, .proof-mark.is-active { background: rgba(${P}, 0.26); }
     .proof-mark--empty { display: inline-block; min-width: 0.6em; }
-    .proof-para { background: rgba(143, 179, 255, 0.07); box-shadow: -8px 0 0 -5px rgba(143, 179, 255, 0.75); border-radius: 3px; cursor: pointer; }
-    .proof-para:hover, .proof-para.is-active { background: rgba(143, 179, 255, 0.16); }
-    .proof-para--del { text-decoration: line-through rgba(217, 112, 102, 0.55); }
+    .proof-para { background: rgba(${P}, 0.07); box-shadow: -8px 0 0 -5px rgba(${P}, 0.75); border-radius: 3px; cursor: pointer; }
+    .proof-para:hover, .proof-para.is-active { background: rgba(${P}, 0.16); }
+    .proof-para--del { text-decoration: line-through rgba(${DEL}, 0.55); }
     .proof-split { display: block; margin-bottom: 1em; }
     .proof-joined { display: inline !important; }
     .proof-joined + .proof-joined::before { content: " "; }
     .proof-join-head::before { content: ""; display: block; height: var(--proof-gap-top, 0); }
-    .proof-show-applied .proof-applied { background: rgba(127, 183, 164, 0.1); border-bottom: 1.5px dotted rgba(127, 183, 164, 0.8); border-radius: 2px; cursor: pointer; }
+    .proof-show-applied .proof-applied { background: rgba(${OK}, 0.1); border-bottom: 1.5px dotted rgba(${OK}, 0.8); border-radius: 2px; cursor: pointer; }
     .proof-show-applied .proof-applied:empty { display: inline-block; min-width: 0.5em; }
-    .proof-show-applied .proof-applied-block { background: rgba(127, 183, 164, 0.06); box-shadow: -8px 0 0 -5px rgba(127, 183, 164, 0.7); border-radius: 3px; cursor: pointer; }
-    .proof-show-applied .proof-applied.is-active, .proof-show-applied .proof-applied-block.is-active { background: rgba(127, 183, 164, 0.22); }
+    .proof-show-applied .proof-applied-block { background: rgba(${OK}, 0.06); box-shadow: -8px 0 0 -5px rgba(${OK}, 0.7); border-radius: 3px; cursor: pointer; }
+    .proof-show-applied .proof-applied.is-active, .proof-show-applied .proof-applied-block.is-active { background: rgba(${OK}, 0.22); }
     .proof-flash { animation: proof-flash 1.8s ease-out; border-radius: 3px; }
-    @keyframes proof-flash { 0%, 35% { background: rgba(143, 179, 255, 0.34); } 100% { background: transparent; } }
+    @keyframes proof-flash { 0%, 35% { background: rgba(${P}, 0.34); } 100% { background: transparent; } }
   `;
   (doc.head || doc.documentElement).append(s);
 }
@@ -986,7 +991,7 @@ const PANEL_ICON = {
   file: '<svg viewBox="0 0 24 24" width="26" height="26"><path d="M13.5 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9l-5.5-5.5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M13.5 3.5V9H19M8.5 13.5h4M8.5 16.5h7" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   chevron: '<svg viewBox="0 0 24 24" width="16" height="16"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   pen: '<svg viewBox="0 0 24 24" width="18" height="18"><path d="M4.5 19.5h4L18.6 9.4a2.1 2.1 0 0 0-3-3L5.5 16.5v3z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M14 8l3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
-  underline: '<svg viewBox="0 0 24 24" width="18" height="18"><path d="M7.5 4.5V11a4.5 4.5 0 0 0 9 0V4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M5.5 19.5h13" fill="none" stroke="#7fb7a4" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  underline: '<svg viewBox="0 0 24 24" width="18" height="18"><path d="M7.5 4.5V11a4.5 4.5 0 0 0 9 0V4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M5.5 19.5h13" fill="none" style="stroke: var(--ok)" stroke-width="1.8" stroke-linecap="round"/></svg>',
 };
 export const PROOF_ICON = PANEL_ICON;
 const icon = (name, cls) => h("span", { class: cls, "aria-hidden": "true", html: PANEL_ICON[name] });

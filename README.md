@@ -33,7 +33,9 @@ Everything runs locally in the browser — no book ever leaves your device.
   - **Books** — the preview is the reader's own page (its theme and styles, at
     real size, in a frame like the reader's)
     - **Theme** — Dark (the original), Sepia, Light or Black (OLED); while
-      reading, the reader's bars, background and menu mark follow the page
+      reading, everything around the page follows it — bars, background,
+      menu mark, the chapters drawer, every sheet, the proofreading marks
+      and panels, and the Soul Sea
     - **Text** — typeface (Noto Serif — the default, Android's own serif —
       Spectral, Merriweather, Literata, Inter, Atkinson Hyperlegible as
       "Legible", all bundled so they look the same on every device and

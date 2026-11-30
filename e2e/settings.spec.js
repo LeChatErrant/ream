@@ -72,11 +72,11 @@ test.describe("settings", () => {
         .first()
         .evaluate((p) => getComputedStyle(p).color)
     ).toBe("rgb(69, 56, 42)");
-    await expect(page.locator("#app")).toHaveAttribute("data-reader-theme", "sepia");
+    await expect(page.locator("html")).toHaveAttribute("data-reader-theme", "sepia");
 
     // Every other screen stays dark.
     await leaveReader(page);
-    await expect(page.locator("#app")).not.toHaveAttribute("data-reader-theme", /.+/);
+    await expect(page.locator("html")).not.toHaveAttribute("data-reader-theme", /.+/);
 
     // Reset: the defaults add nothing at all to the chapter.
     await openSettings(page);
@@ -98,7 +98,7 @@ test.describe("settings", () => {
     await expect(chapter(page).locator("#ream-reader-prefs")).toHaveCount(0);
     expect(await bodyStyle(chapter(page), "backgroundColor")).toBe("rgb(31, 33, 41)");
     expect(await bodyStyle(chapter(page), "fontSize")).toBe(`${base}px`);
-    await expect(page.locator("#app")).not.toHaveAttribute("data-reader-theme", /.+/);
+    await expect(page.locator("html")).not.toHaveAttribute("data-reader-theme", /.+/);
   });
 
   test("typeface, page and the book's own formatting", async ({ page }) => {

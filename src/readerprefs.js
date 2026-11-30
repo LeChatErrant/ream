@@ -131,17 +131,18 @@ export function mountReaderPrefs(opts, { pdf }) {
 // Leaving the reader: the rest of the app keeps its own colours.
 export function unmountReaderPrefs() {
   host = null;
-  delete document.getElementById("app").dataset.readerTheme;
+  delete document.documentElement.dataset.readerTheme;
   setThemeColor(null);
 }
 
-// The reader's bars, background and menu mark follow the page (style.css,
-// #app[data-reader-theme]); the dark page is the app's own look.
+// Everything around the page — bars, background, drawer, sheets, the Soul Sea
+// — follows it (style.css, html[data-reader-theme]: on <html> so the sheets
+// appended to <body> follow too); the dark page is the app's own look.
 function applyChrome() {
   const t = shownTheme();
-  const app = document.getElementById("app");
-  if (t === "dark") delete app.dataset.readerTheme;
-  else app.dataset.readerTheme = t;
+  const root = document.documentElement;
+  if (t === "dark") delete root.dataset.readerTheme;
+  else root.dataset.readerTheme = t;
   setThemeColor(t === "dark" ? null : PALETTES[t].page);
 }
 

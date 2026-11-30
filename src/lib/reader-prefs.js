@@ -189,6 +189,10 @@ export const LIGHT = Object.freeze({
   lead: "#6b6f78",
   goText: "#ffffff",
   pdfPage: "#fdfcf9",
+  // Proofreading marks in the text ("r, g, b"): to review, accepted, removed.
+  proof: "61, 99, 194",
+  ok: "47, 125, 98",
+  del: "176, 58, 45",
 });
 
 // Sepia: aged paper, brown ink; the accents are a warm umber.
@@ -208,6 +212,9 @@ export const SEPIA = Object.freeze({
   lead: "#76654f",
   goText: "#fbf5ea",
   pdfPage: "#f7eedf",
+  proof: "58, 93, 158",
+  ok: "46, 117, 88",
+  del: "163, 59, 43",
 });
 
 // Black (OLED): true black, softened grey ink; the dark theme's accents,
@@ -364,6 +371,8 @@ function colorCss(c) {
     `.chapter-end .vol-boundary__lead, .chapter-end .vol-boundary__back { color: ${c.lead} !important; }`,
     `.chapter-end .vol-boundary__back:hover { color: ${c.heading} !important; }`,
     `.chapter-end .vol-boundary__go, .chapter-end .vol-boundary__go:hover { background: ${c.link} !important; color: ${c.goText} !important; }`,
+    // Proofreading marks (src/proof.js) — the dark page's read fine on black.
+    ...(c.proof ? [`:root { --ream-proof: ${c.proof}; --ream-ok: ${c.ok}; --ream-del: ${c.del}; }`] : []),
   ];
 }
 

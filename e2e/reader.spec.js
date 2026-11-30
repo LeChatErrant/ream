@@ -450,3 +450,41 @@ test.describe("reader keys (desktop)", () => {
     await expect.poll(() => scrollFraction(page)).toBeGreaterThan(0.02);
   });
 });
+
+test.describe("reader themes", () => {
+  const bg = (loc) => loc.evaluate((n) => getComputedStyle(n).backgroundColor);
+
+  test("on Sepia, the drawer, the Soul Sea and the sheets are paper too", async ({ page }) => {
+    await openApp(page);
+    await importBook(page, "shadow-slave.epub", "Shadow Slave");
+    await page.locator("#lib-settings").click();
+    await page.locator(".set-theme[aria-label='Sepia']").click();
+    await page.goBack();
+    await startReading(page, "Shadow Slave");
+    await expect(page.locator("html")).toHaveAttribute("data-reader-theme", "sepia");
+
+    // The Soul Sea (appended to <body>, outside #app) sits on the page's paper.
+    await page.locator("#btn-soulsea").click();
+    await expect(page.locator(".soulsea")).toBeVisible();
+    expect(await bg(page.locator(".soulsea"))).toBe("rgb(243, 232, 212)");
+    await page.locator(".soulsea").getByRole("button", { name: "Close" }).click();
+
+    // The drawer: a sepia surface, dark brown text.
+    await openDrawer(page);
+    expect(await bg(page.locator("#drawer"))).toBe("rgb(234, 220, 195)");
+    expect(await page.locator("#drawer-book-title").evaluate((n) => getComputedStyle(n).color)).toBe(
+      "rgb(56, 44, 32)"
+    );
+
+    // A sheet opened from it (proofreading) as well.
+    await page.locator(".proof-row").click();
+    await expect(page.locator(".sheet-card").last()).toBeVisible();
+    expect(await bg(page.locator(".sheet-card").last())).toBe("rgb(234, 220, 195)");
+
+    // Back in the library, the app is its own dark self again.
+    await page.goBack();
+    await leaveReader(page);
+    await expect(page.locator("html")).not.toHaveAttribute("data-reader-theme", /.+/);
+    expect(await bg(page.locator("body"))).toBe("rgb(26, 30, 39)");
+  });
+});
