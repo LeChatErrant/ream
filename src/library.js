@@ -19,7 +19,7 @@ import { openInfoMenu, infoModel } from "./info.js";
 import { weekStrip } from "./statsview.js";
 import { STATS_UI } from "./lib/features.js";
 import { pickFiles, openDevSeedMenu, groupIntoSeries } from "./import.js";
-import { showNameSheet, showConfirmSheet } from "./sheets.js";
+import { showNameSheet, showConfirmSheet, showActionSheet } from "./sheets.js";
 
 let libFilter = "";
 export const setLibFilter = (v) => { libFilter = v; };
@@ -66,7 +66,12 @@ export function renderLibrary() {
     h("span", { class: "lib-label" }, `All books · ${items.length}`),
     h(
       "button",
-      { class: "sort-btn", onclick: toggleSort },
+      {
+        class: "sort-btn",
+        "aria-haspopup": "dialog",
+        "aria-label": `Sort by ${ui.sort === "title" ? "title" : "recent"}`,
+        onclick: (e) => openSortMenu(e.currentTarget),
+      },
       ui.sort === "title" ? "Title" : "Recent",
       svg('<svg viewBox="0 0 24 24" width="13" height="13" style="margin-left:2px"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>')
     )
@@ -282,8 +287,23 @@ function emptyState() {
   );
 }
 
-function toggleSort() {
-  ui.sort = ui.sort === "title" ? "recent" : "title";
+// The sort picker — the chevron on "Recent ▾" promises a menu, so it opens one
+// (a bottom sheet on a phone, a popover under the button on a wide screen)
+// listing every order with the current one ticked.
+const SORTS = [
+  { id: "recent", label: "Recent" },
+  { id: "title", label: "Title" },
+];
+function openSortMenu(anchor) {
+  const current = ui.sort === "title" ? "title" : "recent";
+  showActionSheet(
+    SORTS.map((o) => ({ label: o.label, checked: o.id === current, onClick: () => setSort(o.id) })),
+    { anchor, title: "Sort by" }
+  );
+}
+function setSort(id) {
+  if (ui.sort === id) return;
+  ui.sort = id;
   saveUi();
   renderLibrary();
 }

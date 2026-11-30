@@ -352,6 +352,7 @@
   }
   .sheet--popover .action-item { padding: 9px 12px; border-radius: 7px; font-size: 13.5px; }
   .sheet--popover .action-item--cancel { display: none; }
+  .sheet--popover .action-title { padding: 6px 12px 4px; }
 
   /* =======================================================================
      EDITOR → a dialog. #editor becomes the dim; the panel floats centred.

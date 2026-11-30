@@ -1369,6 +1369,9 @@ html { -webkit-tap-highlight-color: transparent; }
 .action-item:hover { background: var(--row-current); }
 .action-item--danger { color: var(--danger); }
 .action-item--cancel { color: var(--text-dim); border-top: 1px solid var(--border-hair); margin-top: 4px; }
+.action-item--checked { display: flex; align-items: center; justify-content: space-between; color: var(--text-primary); }
+.action-item--checked > span { display: inline-flex; }
+.action-title { padding: 6px 24px 8px; font: 500 11px var(--font-ui); letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-dimmest); }
 
 /* =========================================================================
    Full-screen editors (Edit details / Series details)

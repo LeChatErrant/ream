@@ -116,6 +116,8 @@ test.describe("series", () => {
     await openApp(page);
     await importBooks(page, "vol1.epub", "vol2.epub");
     await page.locator("#suggest-group").click();
+    // The two loose volumes linger a beat before they fold into one series tile.
+    await expect(tiles(page)).toHaveCount(1);
     await expect(tile(page, "Ember Saga").locator(".tile__meta")).toHaveText("2 volumes");
     await importBooks(page, "vol3-labelled.epub");
     await expect(page.locator("#suggest-sheet")).toBeVisible();

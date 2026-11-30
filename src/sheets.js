@@ -7,7 +7,7 @@
 // dismissing, so a plain dismiss (Back/scrim) always resolves the negative
 // default.
 // =========================================================================
-import { h, WIDE } from "./dom.js";
+import { h, svg, ICON, WIDE } from "./dom.js";
 import { el } from "./dom.js";
 import { armOverlay, closeOverlay } from "./router.js";
 
@@ -18,16 +18,20 @@ export function hideActionSheet() {
 // On a phone this is a bottom sheet. On a wide screen, raised from a button
 // (`anchor`) or a right-click point (`at`: { x, y }), it is a small popover
 // menu placed right there instead — no Cancel row; a click outside or Escape
-// dismisses it. Without either it is a centred dialog.
-export function showActionSheet(actions, { anchor = null, at = null } = {}) {
+// dismisses it. Without either it is a centred dialog. `title` heads the list
+// (a picker like "Sort by"); an action with `checked` (true/false) is a choice
+// in that picker, the current one ticked.
+export function showActionSheet(actions, { anchor = null, at = null, title = null } = {}) {
   const card = el.actionCard;
   card.innerHTML = "";
+  if (title) card.append(h("div", { class: "action-title" }, title));
   for (const a of actions) {
     card.append(
       h(
         "button",
         {
-          class: "action-item" + (a.danger ? " action-item--danger" : ""),
+          class: "action-item" + (a.danger ? " action-item--danger" : "") + (a.checked ? " action-item--checked" : ""),
+          "aria-current": a.checked ? "true" : null,
           // `now` actions run inside the tap itself: a file picker or share sheet
           // must open from a user gesture (iOS refuses it once the menu has closed).
           onclick: a.now
@@ -37,7 +41,8 @@ export function showActionSheet(actions, { anchor = null, at = null } = {}) {
               }
             : () => closeOverlay(a.onClick),
         },
-        a.label
+        a.label,
+        a.checked ? svg(ICON.check) : null
       )
     );
   }

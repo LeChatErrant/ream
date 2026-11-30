@@ -72,13 +72,20 @@ test.describe("library", () => {
     await expect(tile(page, "The Lamplighter")).toBeVisible();
   });
 
-  test("sort toggles between recent and title", async ({ page }) => {
+  test("sort button opens a picker with the current order ticked", async ({ page }) => {
     await openApp(page);
     await importBook(page, "ncx-only.epub", "Old Format");
     await importBook(page, "basic.epub", "The Lamplighter");
     const titles = () => tiles(page).locator(".tile__title").allInnerTexts();
     expect(await titles()).toEqual(["The Lamplighter", "Old Format"]); // most recent first
+    // The chevron promises a menu: tapping opens the picker, it doesn't flip the order.
     await page.locator(".sort-btn").click();
+    const card = page.locator("#action-card");
+    await expect(card.locator(".action-title")).toHaveText(/Sort by/i);
+    await expect(card.locator('.action-item[aria-current="true"]')).toHaveText("Recent");
+    expect(await titles()).toEqual(["The Lamplighter", "Old Format"]);
+    await card.getByRole("button", { name: "Title" }).click();
+    await expect(page.locator("#action-sheet")).toBeHidden();
     await expect(page.locator(".sort-btn")).toHaveText(/Title/);
     expect(await titles()).toEqual(["Old Format", "The Lamplighter"]);
     // The choice is saved in the background; reload once it has landed.
@@ -98,6 +105,8 @@ test.describe("library", () => {
       .toBe("title");
     await page.reload();
     await expect(page.locator(".sort-btn")).toHaveText(/Title/); // remembered
+    await page.locator(".sort-btn").click();
+    await expect(page.locator('#action-card .action-item[aria-current="true"]')).toHaveText("Title");
   });
 });
 
