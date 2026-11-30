@@ -13,6 +13,7 @@ import {
   chapterTitle,
   scrollChapter,
   leaveReader,
+  openDrawer,
 } from "./helpers.js";
 
 test.describe("screens", () => {
@@ -116,6 +117,28 @@ test.describe("screens", () => {
     await expect(page.locator("#app")).toHaveAttribute("data-route", "info");
     await page.goBack();
     await expect(page.locator("#app")).toHaveAttribute("data-route", "library");
+  });
+
+  test("Back from a book opened on the Continue card goes to its page, then home", async ({ page }) => {
+    await openApp(page);
+    await importBook(page, "long.epub", "Long Road");
+    await startReading(page, "Long Road");
+    await openDrawer(page);
+    await page.locator("#toc-list li", { hasText: /^Chapter 5$/ }).click();
+    await expect(chapterTitle(page)).toHaveText("Chapter 5");
+    await scrollChapter(page, 0.5);
+    await leaveReader(page);
+    await expect(page.locator(".continue-card")).toContainText("Long Road");
+    // A fresh launch (a new tab: no history yet), straight off the library, so
+    // there's no info entry beneath the reader.
+    const app = await page.context().newPage();
+    await openApp(app);
+    await app.locator(".continue-card").click();
+    await expect(app.locator("#app")).toHaveAttribute("data-route", "reader");
+    await app.goBack();
+    await expect(app.locator("#app")).toHaveAttribute("data-route", "info");
+    await app.goBack();
+    await expect(app.locator("#app")).toHaveAttribute("data-route", "library");
   });
 
   test("a long session in one chapter keeps the end card working", async ({ page }) => {

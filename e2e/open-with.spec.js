@@ -58,6 +58,22 @@ test.describe("Open with", () => {
     await expect(page.locator("#app")).toHaveAttribute("data-route", "reader");
     await expect(chapterTitle(page)).toHaveText("Chapter 1");
   });
+
+  test("Back from a PDF opened this way goes to its page, then home — not out of the app", async ({
+    page,
+  }) => {
+    await page.goto("./");
+    await expect.poll(() => page.evaluate(() => typeof window.__launch)).toBe("function");
+    await launch(page, "text.pdf", b64("text.pdf"), "application/pdf");
+    await expect(page.locator("#app")).toHaveAttribute("data-route", "reader");
+    await expect(page.locator("#viewer .pdf-page canvas").first()).toBeVisible({ timeout: 20_000 });
+
+    await page.goBack();
+    await expect(page.locator("#app")).toHaveAttribute("data-route", "info");
+    await page.goBack();
+    await expect(page.locator("#app")).toHaveAttribute("data-route", "library");
+    await expect(tiles(page)).toHaveCount(1);
+  });
 });
 
 test.describe("Share", () => {

@@ -108,9 +108,13 @@ export function go(state, push = true) {
     renderLibrary();
   }
   activeState = state;
-  if (push && cur !== undefined) history.pushState(state, "");
-  else history.replaceState(state, "");
+  const d = depth();
+  if (push && cur !== undefined) history.pushState({ ...state, _d: d + 1 }, "");
+  else history.replaceState({ ...state, _d: d }, "");
 }
+// How far the current history entry sits above the app's first one (0 = the
+// bottom: Back from there leaves the app). Carried in every entry as `_d`.
+const depth = () => history.state?._d ?? 0;
 export function openInfo(kind, id) {
   go({ route: "info", kind, id });
 }
@@ -146,7 +150,7 @@ let pendingAfter = null; // ran once, inside the popstate that closes a layer
 export const overlayOpen = () => overlayStack.length > 0;
 export function armOverlay(hide) {
   overlayStack.push(hide);
-  history.pushState({ ...activeState, _overlay: overlayStack.length }, "");
+  history.pushState({ ...activeState, _overlay: overlayStack.length, _d: depth() + 1 }, "");
 }
 // Close the top overlay (from a button, the scrim, Escape, or a chained action).
 // `after` runs after the layer is torn down — navigate or raise the next sheet
@@ -192,7 +196,17 @@ window.addEventListener("popstate", (e) => {
     // entry the browser just popped to.
     applyState(parent);
     activeState = parent;
-    history.replaceState(parent, "");
+    const d = depth();
+    if (d === 0 && parent.route !== "library") {
+      // Popped to the bottom entry, but the parent isn't the library (a book
+      // opened straight into the reader — from another app's Open with/Share, or
+      // the Continue card — backs out to its info page): lay a library entry
+      // under it, or the next Back would leave the app instead of going home.
+      history.replaceState({ route: "library", _d: 0 }, "");
+      history.pushState({ ...parent, _d: 1 }, "");
+    } else {
+      history.replaceState({ ...parent, _d: d }, "");
+    }
   } else {
     // At the root screen: follow the browser's own Back (out of the app).
     applyState(e.state);
