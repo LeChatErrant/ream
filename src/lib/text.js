@@ -27,7 +27,8 @@ export function stripVolume(title) {
 
 // Series identity key: title-without-volume + author, both normalized. Two books
 // with the same key are look-alikes eligible for grouping.
-export const seriesKey = (book) => normalize(stripVolume(book.title)) + "|" + normalize(book.author);
+export const seriesKey = (book) =>
+  normalize(stripVolume(book.title)) + "|" + normalize(cleanAuthor(book.author));
 
 // Roman numeral for the title-collision cue (11c). Volume indexes are small, so
 // the full 1–3999 converter is overkill but harmless.
@@ -101,9 +102,16 @@ export function cleanTitle(title) {
   return t || (title || "").trim();
 }
 
-// A placeholder author ("Unknown", calibre's default) means no author.
+// A placeholder author ("Unknown", calibre's default) means no author, and a
+// label typed into the field ("Author: Guiltythree", "by Guiltythree") isn't
+// part of the name — left in, it splits one series' volumes into look-alikes
+// that never match.
 export const cleanAuthor = (author) => {
-  const a = (author || "").trim();
+  const a = (author || "")
+    .trim()
+    .replace(/^(?:author|auteur|writer|written\s+by|by|par)\s*[:：]\s*/i, "")
+    .replace(/^(?:written\s+)?by\s+/i, "")
+    .trim();
   return /^(unknown|unknown author|n\/?a|none)$/i.test(a) ? "" : a;
 };
 

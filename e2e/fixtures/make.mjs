@@ -242,6 +242,8 @@ export async function writeFixtures() {
   );
   w("vol1.epub", await makeEpub({ title: "Ember Saga Vol. 1", author: "Sam Series" }));
   w("vol2.epub", await makeEpub({ title: "Ember Saga Vol. 2", author: "Sam Series" }));
+  // Same series, but the author field carries a label (as real epubs sometimes do).
+  w("vol3-labelled.epub", await makeEpub({ title: "Ember Saga Vol. 3", author: "Author: Sam Series" }));
   w("ash1.epub", await makeEpub({ title: "Ash Saga Vol. 1", author: "Sam Series", anchoredToc: true }));
   w("ash2.epub", await makeEpub({ title: "Ash Saga Vol. 2", author: "Sam Series", anchoredToc: true }));
   w(

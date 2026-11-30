@@ -311,6 +311,21 @@ export async function groupIntoSeries(bookIds, name) {
   await Promise.all(seriesVolumes(s).map((b) => dbPut("books", b)));
 }
 
+// Put a book that's already on the shelf into a series, as its next volume.
+export async function addBookToSeries(bookId, seriesId) {
+  const s = seriesById(seriesId);
+  if (!s || !bookById(bookId)) return;
+  await groupIntoSeries([...s.bookIds, bookId], s.name);
+}
+
+// The series a standalone book could join, look-alikes (same title + author)
+// first, then the rest by name.
+export function seriesFor(book) {
+  const key = seriesKey(book);
+  const looksLike = (s) => seriesVolumes(s).some((b) => seriesKey(b) === key);
+  return [...series].sort((a, b) => looksLike(b) - looksLike(a) || a.name.localeCompare(b.name));
+}
+
 // Import the next picked file(s) straight into this series (the info page's
 // "Add a volume" button and the reader's volume-boundary card).
 export function addVolumeToSeries(seriesId) {

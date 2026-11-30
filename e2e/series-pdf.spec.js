@@ -112,6 +112,35 @@ test.describe("series", () => {
     expect(await scrollTop()).toBe(0);
   });
 
+  test("a new volume whose author field has a label still joins its series", async ({ page }) => {
+    await openApp(page);
+    await importBooks(page, "vol1.epub", "vol2.epub");
+    await page.locator("#suggest-group").click();
+    await expect(tile(page, "Ember Saga").locator(".tile__meta")).toHaveText("2 volumes");
+    await importBooks(page, "vol3-labelled.epub");
+    await expect(page.locator("#suggest-sheet")).toBeVisible();
+    await page.locator("#suggest-group").click();
+    await expect(tiles(page)).toHaveCount(1);
+    await expect(tile(page, "Ember Saga").locator(".tile__meta")).toHaveText("3 volumes");
+  });
+
+  test("a book already on the shelf can be added to a series", async ({ page }) => {
+    await openApp(page);
+    await importBooks(page, "vol1.epub", "vol2.epub");
+    await page.locator("#suggest-group").click();
+    await importBook(page, "basic.epub", "The Lamplighter");
+    await tile(page, "The Lamplighter").locator(".tile__cover").click();
+    await page.locator("#info-screen [aria-label='More']").first().click();
+    await page.locator(".action-item", { hasText: "Add to series" }).click();
+    await page.locator(".action-item", { hasText: "Add to “Ember Saga”" }).click();
+    await expect(page.locator("#info-screen")).toContainText("The Lamplighter");
+    await expect(page.locator("#info-screen")).toContainText("Ember Saga");
+    // Survives a fresh launch.
+    await page.goto("./");
+    await expect(tiles(page)).toHaveCount(1);
+    await expect(tile(page, "Ember Saga").locator(".tile__meta")).toHaveText("3 volumes");
+  });
+
   test("keeping volumes separate leaves two books", async ({ page }) => {
     await openApp(page);
     await importBooks(page, "vol1.epub", "vol2.epub");

@@ -7,6 +7,7 @@
 import { dbGetAll, dbPut, dbDelete, kvGet, kvSet } from "./db.js";
 import { isFrontMatter, baseHref, CHAPTER_DONE_PCT } from "./lib/chapters.js";
 import { coverUrls } from "./dom.js";
+import { cleanAuthor } from "./lib/text.js";
 
 // Exported as `let`/`const` so importers get live bindings — a reassignment of
 // `books`/`series`/`ui` here (below) is seen everywhere. Reassignment must stay
@@ -38,6 +39,20 @@ export async function loadState() {
   reconcilePendingProgress();
   if (savedUi) ui = { ...ui, ...savedUi };
   await migrateProgressRecords();
+  await cleanStoredAuthors();
+}
+
+// Books imported before cleanAuthor learned to drop a label ("Author: …") keep
+// it in storage; tidy them once at launch so they show and match like the rest.
+async function cleanStoredAuthors() {
+  const fix = (rec, store) => {
+    const clean = cleanAuthor(rec.author);
+    if (rec.author && clean !== rec.author) {
+      rec.author = clean;
+      return dbPut(store, rec);
+    }
+  };
+  await Promise.all([...books.map((b) => fix(b, "books")), ...series.map((s) => fix(s, "series"))]);
 }
 export const saveUi = () => kvSet("ui", ui);
 export async function putProgress(p) {

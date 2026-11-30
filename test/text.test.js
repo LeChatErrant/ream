@@ -4,6 +4,7 @@ import {
   parseVolumeIndex,
   stripVolume,
   seriesKey,
+  cleanAuthor,
   toRoman,
   parseChapterLabel,
   longestCommonName,
@@ -60,6 +61,26 @@ describe("seriesKey", () => {
     const a = { title: "Shadow Slave", author: "Guilt" };
     const b = { title: "Shadow Slave", author: "Someone" };
     expect(seriesKey(a)).not.toBe(seriesKey(b));
+  });
+  it("ignores an author label typed into the field", () => {
+    const a = { title: "Shadow Slave", author: "Guiltythree" };
+    const b = { title: "Shadow Slave", author: "Author: Guiltythree" };
+    expect(seriesKey(a)).toBe(seriesKey(b));
+  });
+});
+
+describe("cleanAuthor", () => {
+  it("strips a label before the name", () => {
+    expect(cleanAuthor("Author: Guiltythree")).toBe("Guiltythree");
+    expect(cleanAuthor("by Guiltythree")).toBe("Guiltythree");
+    expect(cleanAuthor("Written by: Ada")).toBe("Ada");
+  });
+  it("keeps names that only start like a label", () => {
+    expect(cleanAuthor("Byron")).toBe("Byron");
+    expect(cleanAuthor("Authora Smith")).toBe("Authora Smith");
+  });
+  it("treats placeholders as no author", () => {
+    expect(cleanAuthor("Unknown")).toBe("");
   });
 });
 

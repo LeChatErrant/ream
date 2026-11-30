@@ -23,7 +23,7 @@ import { openBook } from "./reader.js";
 import { go, currentInfo, selectedVolumeId, setSelectedVolumeId, armOverlay, closeOverlay, renderCurrentRoute } from "./router.js";
 import { showActionSheet, showConfirmSheet } from "./sheets.js";
 import { chaptersModel, chapterPreview, previewItemsFor, openChapters } from "./chapters.js";
-import { addVolumeToSeries } from "./import.js";
+import { addVolumeToSeries, addBookToSeries, seriesFor } from "./import.js";
 import { paintStatsCard } from "./statsview.js";
 import { STATS_UI } from "./lib/features.js";
 
@@ -532,9 +532,27 @@ export function openInfoMenu(m, place) {
     showActionSheet([
       { label: "Edit details", onClick: () => showEditDetails(m) },
       markAction([m.book], displayTitle(m.book), bookPercent(m.book) >= 100, "book"),
+      ...(seriesFor(m.book).length && !m.book.seriesId
+        ? [{ label: "Add to series…", onClick: () => pickSeriesFor(m.book, place) }]
+        : []),
       { label: "Delete book", danger: true, onClick: () => confirmDeleteBook(m.book) },
     ], place);
   }
+}
+
+// "Add to series…" — pick which series a standalone book joins (as its next
+// volume), then land on that series' page with the book in its Volumes.
+function pickSeriesFor(book, place) {
+  showActionSheet(
+    seriesFor(book).map((s) => ({
+      label: `Add to “${s.name}”`,
+      onClick: async () => {
+        await addBookToSeries(book.id, s.id);
+        go({ route: "info", kind: "series", id: s.id }, false);
+      },
+    })),
+    place
+  );
 }
 
 // =========================================================================
