@@ -981,7 +981,7 @@ function backupSection() {
       at ? `Last backup ${agoLabel(at)}` : "Not backed up yet",
       due
         ? "Your library lives only on this device: if it is lost, or the browser’s data is cleared, it goes with it."
-        : "Back up again from time to time — the reading data alone is small enough to do often."
+        : "Backup files live where you saved them, outside Ream — they don’t count in the storage below. Back up again from time to time."
     ),
     h("span", { class: "set-badge " + (due ? "set-badge--warn" : "set-badge--ok") }, due ? "Due" : "Done")
   );
@@ -1051,7 +1051,7 @@ function backupSection() {
 function snapshotSection() {
   const list_ = bk.snapshots;
   const intro =
-    "Ream keeps a copy of your reading here before each update and before a restore, to go back to if something goes wrong. Book files aren’t in them, and they go if the browser’s data is cleared — they don’t replace a backup.";
+    "Not your backups: these are copies Ream takes by itself, inside the app, before each update and before a restore, to go back to if something goes wrong. Book files aren’t in them, and they go if the browser’s data is cleared.";
   const rows = !list_
     ? [h("div", { class: "set-row" }, rowHead("Looking…"))]
     : !list_.length

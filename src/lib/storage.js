@@ -155,7 +155,7 @@ export function storageBreakdown(estimate, data = {}) {
           "snapshots",
           "Safety copies",
           snapshots.length
-            ? `${plural(snapshots.length, "copy", "copies")} of your reading, without the book files`
+            ? `${plural(snapshots.length, "copy", "copies")} Ream took itself before updates and restores, without book files — not your backups`
             : "None yet",
           approxBytes(snapshots)
         ),
