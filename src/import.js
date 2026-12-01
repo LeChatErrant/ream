@@ -17,7 +17,7 @@ import { el, coverUrls } from "./dom.js";
 import { seriesVolumes } from "./reading.js";
 import { showSuggestSheet, showActionSheet, showConfirmSheet, showNoticeSheet } from "./sheets.js";
 import { renderCurrentRoute } from "./router.js";
-import { refreshChapterNav, openBook } from "./reader.js";
+import { refreshChapterNav } from "./reader.js";
 
 // -------------------------------------------------------------------------
 // Epub parsing on import — title, author, cover blob, chapter list.
@@ -148,25 +148,6 @@ let pendingImportSeriesId = null;
 
 const IMPORTABLE = (f) => /\.(epub|pdf)$/i.test(f.name) || f.type === "application/pdf" || f.type === "application/epub+zip";
 
-// A file passed in from another app (Share, Open with) can arrive with a bare
-// name and a generic type, so one that fails the name/type test is still let in
-// when its first bytes say PDF ("%PDF") or zip ("PK", which an .epub is) — a zip
-// that isn't an epub then fails to open, with a readable reason.
-async function importable(f) {
-  if (IMPORTABLE(f)) return true;
-  try {
-    const head = new Uint8Array(await f.slice(0, 4).arrayBuffer());
-    const magic = String.fromCharCode(...head);
-    return magic === "%PDF" || magic === "PK\x03\x04";
-  } catch {
-    return false;
-  }
-}
-
-// The same file opened again from outside (Open with / Share) — matched by name
-// and size — so it reopens rather than landing on the shelf twice.
-const alreadyInLibrary = (f) => books.find((b) => b.fileName === f.name && b.fileBlob?.size === f.size);
-
 // Why a file didn't import, in words for the person who picked it.
 function importFailureReason(err) {
   const name = err?.name || "";
@@ -177,21 +158,12 @@ function importFailureReason(err) {
   return "it isn't a readable .epub or PDF";
 }
 
-// `open`: the files came from outside Ream (the phone's Open with / Share), so
-// the point is to read — a single book opens in the reader once imported, and a
-// file already on the shelf is opened as it is rather than imported again.
-export async function importFiles(fileList, { open = false } = {}) {
-  const intoSeriesId = open ? null : pendingImportSeriesId;
-  if (!open) pendingImportSeriesId = null;
-  let all = [...fileList];
-  if (open && all.length === 1 && alreadyInLibrary(all[0])) {
-    await openBook(alreadyInLibrary(all[0]).id);
-    return;
-  }
-  if (open) all = all.filter((f) => !alreadyInLibrary(f));
-  const ok = await Promise.all(all.map(importable));
-  const files = all.filter((_, i) => ok[i]);
-  const skipped = all.filter((_, i) => !ok[i]);
+export async function importFiles(fileList) {
+  const intoSeriesId = pendingImportSeriesId;
+  pendingImportSeriesId = null;
+  const all = [...fileList];
+  const files = all.filter(IMPORTABLE);
+  const skipped = all.filter((f) => !IMPORTABLE(f));
   if (!files.length) {
     if (skipped.length)
       showNoticeSheet(
@@ -252,7 +224,6 @@ export async function importFiles(fileList, { open = false } = {}) {
   if (intoSeriesId) refreshChapterNav();
   await reportFailures();
   if (!intoSeriesId) await suggestGrouping(added);
-  if (open && added.length === 1) await openBook(added[0].id);
 }
 
 const listNames = (files) =>

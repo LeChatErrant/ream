@@ -199,8 +199,8 @@ window.addEventListener("popstate", (e) => {
     const d = depth();
     if (d === 0 && parent.route !== "library") {
       // Popped to the bottom entry, but the parent isn't the library (a book
-      // opened straight into the reader — from another app's Open with/Share, or
-      // the Continue card — backs out to its info page): lay a library entry
+      // opened straight into the reader — from the Continue card — backs out
+      // to its info page): lay a library entry
       // under it, or the next Back would leave the app instead of going home.
       history.replaceState({ route: "library", _d: 0 }, "");
       history.pushState({ ...parent, _d: 1 }, "");

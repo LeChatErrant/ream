@@ -10,12 +10,6 @@ Everything runs locally in the browser — no book ever leaves your device.
 ## Features
 
 - Open any `.epub` (button, or drag & drop the file anywhere)
-- **Open with / Share from other apps** — once installed, Ream is offered for
-  `.epub` and `.pdf` files in the phone's *Open with* list (manifest
-  `file_handlers`, Chrome-installed app on Android, or a desktop Chromium) and in
-  its *Share* sheet (`share_target`: the service worker catches the shared file,
-  `public/share-target.js`). The book is imported and opened in the reader; a
-  file already on the shelf just reopens (`src/launch.js`). Not on iOS
 - **PDFs too** — shown as their real pages, as printed (PDF.js, loaded only for
   PDFs). Chapters come from the PDF's bookmarks — or, when it has none worth
   using, from the big titles on its pages (every 10 pages as a last resort) —

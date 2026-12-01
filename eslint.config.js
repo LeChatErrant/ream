@@ -47,15 +47,6 @@ export default [
     },
   },
   {
-    // Scripts pulled into the service worker (workbox importScripts).
-    files: ["public/**/*.js"],
-    languageOptions: {
-      ecmaVersion: 2022,
-      sourceType: "script",
-      globals: { ...globals.serviceworker },
-    },
-  },
-  {
     files: ["test/**/*.js"],
     languageOptions: {
       ecmaVersion: 2022,

@@ -30,7 +30,6 @@
 //   readerprefs  the reading settings, applied to the reader (theme, chrome)
 //   settings     the Settings screen (from the Library), with a live preview
 //   pwa          install prompt + service-worker update banner
-//   launch       books handed over by other apps (Open with / Share)
 //   device       persistent-storage request + reading wake lock
 // =========================================================================
 import "./style.css";
@@ -45,7 +44,6 @@ import { renderLibrary, setLibFilter, exitSelection, isSelecting, confirmGroupin
 import { toggleDrawer, closeDrawer, goChapter, flushReadingPosition, handleReaderKey } from "./reader.js";
 import { mountReadbar } from "./readbar.js";
 import { importFiles, pickFiles, createBook } from "./import.js";
-import { consumeShareMarker, receiveOutsideBooks } from "./launch.js";
 import { mountBrandMarks } from "./brand.js";
 import { ensurePersistentStorage, keepAwake } from "./device.js";
 import { mountSettingsButton } from "./settings.js";
@@ -218,7 +216,6 @@ async function migrateLegacy() {
   collectRefs();
   mountBrandMarks();
   wireEvents();
-  const shared = consumeShareMarker();
   try {
     await loadState();
     await migrateLegacy();
@@ -229,8 +226,6 @@ async function migrateLegacy() {
   go({ route: "library" }, false);
   refreshInstallNote();
   ensurePersistentStorage();
-  // A book handed over by another app (Open with / Share) opens on top.
-  receiveOutsideBooks(shared);
   // Load the reading face while the library is up, so the first chapter
   // opened already has it (readerprefs.js).
   (window.requestIdleCallback || setTimeout)(preloadReaderFace);
