@@ -1585,6 +1585,8 @@ html { -webkit-tap-highlight-color: transparent; }
 .install-note[hidden] { display: none; }
 .install-note:hover { color: var(--text-secondary); }
 .install-note svg { flex: 0 0 auto; }
+.backup-note { color: var(--text-muted); }
+.backup-note + .install-note { padding-top: 2px; }
 
 .lib-footer__ver {
   margin: 0;
@@ -3069,6 +3071,15 @@ button.st-cal__day { cursor: pointer; -webkit-tap-highlight-color: transparent; 
 .set-row--book .set-row__hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .set-badge { flex: none; padding: 4px 10px; border-radius: 999px; font: 600 12px var(--font-ui); }
 .set-badge--ok { color: var(--ok); background: var(--ok-soft); }
+.set-badge--warn { color: var(--danger); background: rgba(217, 112, 102, 0.14); }
+/* Backup (Storage): the line under the card says where a backup goes, or what
+   just happened; the safety copies' introduction sits above their card. */
+.set-note { margin: 8px 4px 0; font: 400 12px/1.45 var(--font-ui); color: var(--text-dim); }
+.set-note--intro { margin: 0 4px 8px; }
+.set-note--err { color: var(--danger); }
+.set-btn:disabled { opacity: 0.45; cursor: default; }
+.set-btn--primary { background: var(--text-primary); color: var(--page); border-color: transparent; }
+[data-backup-busy] { font-variant-numeric: tabular-nums; }
 .set-btn {
   appearance: none;
   flex: none;

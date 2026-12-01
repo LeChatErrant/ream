@@ -123,6 +123,7 @@ function chapterWordsFor(book, href) {
   return book.wordCount && n ? book.wordCount / n : 0;
 }
 
+/** Write the rows changed since the last save; resolves once they are stored. */
 export function flushStats() {
   clearTimeout(saveTimer);
   saveTimer = 0;
@@ -132,7 +133,7 @@ export function flushStats() {
     if (r) out.push(r);
   }
   dirty.clear();
-  if (out.length) dbPutMany("stats", out).catch(() => {});
+  return out.length ? dbPutMany("stats", out).catch(() => {}) : Promise.resolve();
 }
 
 // ---- Queries ---------------------------------------------------------------

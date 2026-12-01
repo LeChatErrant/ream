@@ -57,10 +57,26 @@ Everything runs locally in the browser — no book ever leaves your device.
     after the last scroll or tap, or always; and **Text selection** (on by
     default) — off, a long press on a book's text selects nothing (PDF pages
     are drawn as images, so there is no text to select either way)
-  - **Storage** — no settings, just what Ream takes up: used and free,
+  - **Storage** — no settings. First **Backup**: when the last one was made
+    (*Due* after two weeks — the Library footer then reminds you too), a
+    **Full backup** (books, covers and all your reading in one `.zip`; the
+    books inside are ordinary `.epub` / `.pdf` files) or **Reading data
+    only** (progress, stats, series, settings, proofreading — small enough
+    to do often), and **Restore from a backup**: what the file holds comes
+    back, anything else in the library is kept; a reading-data backup finds
+    its books here by id, file or title + author. Saving goes through the
+    browser's *Save as* picker where there is one (Chrome on a computer or
+    Android — pick Google Drive), the share sheet on iPhone / iPad (*Save to
+    Files* → iCloud Drive), a download otherwise. Last, **Safety copies**:
+    a copy of every record but the book files, taken on the device at the
+    first launch of each new version (before its code reads the library) and
+    before every restore — *Go back* undoes a bad update or a wrong restore
+    (`src/backup.js`, `src/lib/backup.js`, `src/lib/zip.js`). Then what Ream
+    takes up: used and free,
     with a bar of the four groups, and *What's stored*: every part measured on
     its own — **Library** (EPUBs, PDFs, covers, book details), **Your
-    reading** (progress, reading stats, proofreading, settings & app state),
+    reading** (progress, reading stats, proofreading, settings & app state,
+    safety copies),
     **Ream app** (the offline files in the service worker's cache) and the
     **Browser overhead** (what the browser's estimate holds beyond all that);
     whether the browser has made it safe from clean-up (with a *Protect*
@@ -204,7 +220,9 @@ one concern:
 - `src/reader.js` — reading surface, drawer, resume, chapter-nav injection
 - `src/readbar.js` — the phone's auto-hiding bottom bar (chapter steps, top / end)
 - `src/settings.js` — the Settings screen (from the Library): its tabs and live previews
-- `src/storage.js` — measures what Ream keeps on the device, part by part (Settings → General)
+- `src/storage.js` — measures what Ream keeps on the device, part by part (Settings → Storage)
+- `src/backup.js` — backup files (make, save, restore) and the safety copies
+  taken before each update and restore (their own database, `ream-safety`)
 - `src/readerprefs.js` — the reading settings applied to the reader: theme +
   override CSS per chapter, the reading face loaded once for every chapter,
   chrome colours, layout key, keeping your place
@@ -212,7 +230,8 @@ one concern:
 - `src/device.js` — persistent-storage request + reading wake lock
 - `src/lib/` — pure, unit-tested helpers (`text`, `chapters`, `format` math,
   `reader-prefs`: the reading settings → CSS, `pdf-view`: a PDF's trim / fit
-  maths, `sample-pdf`: the Settings preview's PDF)
+  maths, `sample-pdf`: the Settings preview's PDF, `backup`: what a backup
+  holds and how it is laid back, `zip`: the backup file's ZIP)
 - `src/style.css` — app chrome (top bar, drawer, landing) — the phone design
 - `src/wide.css` — tablet / desktop layer on top of it (min-width queries only)
 - `src/reader-theme.css` — the dark reading theme injected into each chapter
@@ -235,7 +254,7 @@ npm run check     # all of the above, as CI runs them
 The end-to-end suite (`e2e/`) builds the app, serves it with `vite preview`
 and drives it like a reader would: importing good and broken files, reading,
 chapter navigation, resuming after a reload or a closed tab, series, PDFs,
-stats, the reading settings, and the service worker (offline reading, the update banner). The books
+stats, the reading settings, backups and safety copies, and the service worker (offline reading, the update banner). The books
 it imports are generated on the fly by `e2e/fixtures/make.mjs`. Any error the
 page logs fails the test. First run: `npx playwright install chromium`.
 

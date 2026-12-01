@@ -138,3 +138,17 @@ describe("partShares", () => {
     expect(partShares([{ bytes: 0 }], 0)).toEqual([0]);
   });
 });
+
+describe("safety copies", () => {
+  it("count with your reading", () => {
+    const snap = (id) => ({ id, data: { progress: [{ bookId: "a", cfi: "x".repeat(1000) }] } });
+    const r = storageBreakdown(null, { snapshots: [snap(1), snap(2)] });
+    const part = r.groups.find((g) => g.key === "reading").items.find((i) => i.key === "snapshots");
+    expect(part.hint).toMatch(/^2 copies/);
+    expect(part.bytes).toBeGreaterThan(2000);
+    const none = storageBreakdown(null, {})
+      .groups.find((g) => g.key === "reading")
+      .items.find((i) => i.key === "snapshots");
+    expect(none).toMatchObject({ hint: "None yet", bytes: approxBytes([]) });
+  });
+});

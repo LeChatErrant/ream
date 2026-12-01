@@ -1,6 +1,6 @@
 // =========================================================================
 // Storage — what Ream takes up on the device, part by part, for the Settings
-// screen's General tab (src/settings.js). Pure: src/storage.js reads every
+// screen's Storage tab (src/settings.js). Pure: src/storage.js reads every
 // store (IndexedDB, localStorage, the service worker's caches) and the
 // browser's own estimate, and hands the raw records here; the figures the
 // screen shows come out.
@@ -62,6 +62,7 @@ const isProofKey = (k) => /^(proof-|ream-proof)/.test(String(k));
  *   kv       [key, value] pairs of the kv store
  *   local    [key, value] pairs of localStorage
  *   offline  { bytes, files } in the service worker's caches, or null if unknown
+ *   snapshots the safety copies' records (src/backup.js)
  * @returns {{ used: number, quota: number | null, free: number | null, counted: number,
  *   groups: Array<{key: string, label: string, hint?: string, bytes: number,
  *     items: Array<{key: string, label: string, hint: string, bytes: number}>}> }}
@@ -110,6 +111,7 @@ export function storageBreakdown(estimate, data = {}) {
   }
 
   const offline = data.offline;
+  const snapshots = data.snapshots || [];
   const item = (key, label, hint, bytes) => ({ key, label, hint, bytes });
   const groups = [
     {
@@ -149,6 +151,14 @@ export function storageBreakdown(estimate, data = {}) {
           proof
         ),
         item("settings", "Settings & app state", "Reading settings, sort, last book…", settings),
+        item(
+          "snapshots",
+          "Safety copies",
+          snapshots.length
+            ? `${plural(snapshots.length, "copy", "copies")} of your reading, without the book files`
+            : "None yet",
+          approxBytes(snapshots)
+        ),
       ],
     },
     {

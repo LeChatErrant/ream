@@ -10,6 +10,7 @@ import { books, series } from "./state.js";
 import { dbGetAll, dbEntries } from "./db.js";
 import { storageEstimate } from "./device.js";
 import { storageBreakdown } from "./lib/storage.js";
+import { snapshotRecords } from "./backup.js";
 
 const safe = (p, fallback) => p.catch(() => fallback);
 
@@ -43,12 +44,13 @@ async function offlineFiles() {
 
 /** Measure everything; resolves to storageBreakdown()'s figures. */
 export async function measureStorage() {
-  const [estimate, progress, stats, kv, offline] = await Promise.all([
+  const [estimate, progress, stats, kv, offline, snapshots] = await Promise.all([
     storageEstimate(),
     safe(dbGetAll("progress"), []),
     safe(dbGetAll("stats"), []),
     safe(dbEntries("kv"), []),
     safe(offlineFiles(), null),
+    safe(snapshotRecords(), []),
   ]);
-  return storageBreakdown(estimate, { books, series, progress, stats, kv, local: localEntries(), offline });
+  return storageBreakdown(estimate, { books, series, progress, stats, kv, local: localEntries(), offline, snapshots });
 }

@@ -142,6 +142,8 @@ export function collectRefs() {
     actionScrim: "action-scrim",
     actionCard: "action-card",
     editor: "editor",
+    backupNote: "backup-note",
+    backupNoteText: "backup-note-text",
     installNote: "install-note",
     installNoteText: "install-note-text",
     installLead: "install-lead",

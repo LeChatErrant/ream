@@ -11,7 +11,7 @@ import { renderInfo } from "./info.js";
 import { renderChapters, teardownChapters } from "./chapters.js";
 import { renderStats } from "./statsview.js";
 import { STATS_UI } from "./lib/features.js";
-import { renderSettings } from "./settings.js";
+import { renderSettings, refreshBackupNote } from "./settings.js";
 
 function setRouteChrome(route) {
   // Leaving the reader: save the spot on screen first, while the reader is
@@ -33,7 +33,10 @@ export function renderCurrentRoute() {
   const route = document.getElementById("app").dataset.route;
   if (route === "info" && currentInfo) renderInfo(currentInfo.kind, currentInfo.id, { keepScroll: true });
   else if (route === "chapters") return; // the chapters screen manages its own updates
-  else renderLibrary();
+  else {
+    renderLibrary();
+    refreshBackupNote();
+  }
 }
 
 export let currentInfo = null; // { kind: "book" | "series", id } when on the info route
@@ -77,6 +80,7 @@ async function applyState(state) {
     currentInfo = null;
     setRouteChrome("library");
     renderLibrary();
+    refreshBackupNote();
   }
 }
 // Navigate + push history.
@@ -106,6 +110,7 @@ export function go(state, push = true) {
     currentInfo = null;
     setRouteChrome("library");
     renderLibrary();
+    refreshBackupNote();
   }
   activeState = state;
   const d = depth();

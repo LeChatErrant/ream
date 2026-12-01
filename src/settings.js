@@ -2,7 +2,7 @@
 // SETTINGS screen — reached from the Library header. Four tabs under the
 // bar: Books (Theme · Text · Page), PDF (page colours, trim, fit, spacing),
 // General (app-wide: the screen's keep-awake, text selection) and Storage
-// (what Ream takes up on the device — no settings). Books and PDF each pin a
+// (backups, what Ream takes up on the device, safety copies — no settings). Books and PDF each pin a
 // live preview at the top (beside the list on a desktop) while the list
 // scrolls; General and Storage are the list alone. Each settings tab ends
 // with its own reset to Ream's defaults (General's resets every tab),
@@ -38,11 +38,16 @@ import {
 import { PDF_CHAPTERS_VERSION } from "./lib/pdf.js";
 import { makeSamplePdf } from "./lib/sample-pdf.js";
 import { markSvg, MARK_W, MARK_H } from "./lib/ream-mark.js";
-import { showConfirmSheet } from "./sheets.js";
+import { showConfirmSheet, showNoticeSheet } from "./sheets.js";
 import { storagePersisted, requestPersistentStorage } from "./device.js";
 import { measureStorage } from "./storage.js";
 import { largestBooks, partShares } from "./lib/storage.js";
 import { formatBytes } from "./lib/format.js";
+import {
+  KIND, saveMethod, saveAdvice, pickSaveTarget, makeBackup, deliverBackup, openBackup, restoreBackup,
+  listSnapshots, restoreSnapshot, loadLastBackup, lastBackup, lastBackupAt, onBackupChange,
+} from "./backup.js";
+import { agoLabel, backupDue } from "./lib/backup.js";
 import { READER_THEME_CSS, readerPrefs, pdfThemed, pdfColors, pdfView, restyleReader } from "./readerprefs.js";
 
 const THEME_LABEL = { dark: "Dark", sepia: "Sepia", light: "Light", black: "Black" };
@@ -162,6 +167,31 @@ function changed() {
 export function mountSettingsButton() {
   el.libSettings.hidden = !READER_SETTINGS;
   el.libSettings.addEventListener("click", () => go({ route: "settings" }));
+  el.backupNote.addEventListener("click", () => openSettingsTab("storage"));
+  loadLastBackup().then(refreshBackupNote);
+  onBackupChange(refreshBackupNote);
+}
+
+/** Open Settings on one of its tabs. */
+export function openSettingsTab(id) {
+  if (TABS.some((t) => t.id === id)) {
+    tab = id;
+    try {
+      sessionStorage.setItem(TAB_KEY, id);
+    } catch {
+      /* private mode */
+    }
+  }
+  go({ route: "settings" });
+}
+
+// The Library footer's reminder: shown while there are books and no backup
+// in the last two weeks (src/lib/backup.js backupDue). It opens Storage.
+export function refreshBackupNote() {
+  const at = lastBackupAt();
+  const due = READER_SETTINGS && backupDue(at, books.length);
+  el.backupNote.hidden = !due;
+  if (due) el.backupNoteText.textContent = at ? `Last backup ${agoLabel(at)} · Back up now` : "Back up your library";
 }
 
 // ---- Screen ---------------------------------------------------------------
@@ -279,7 +309,7 @@ function showTab(id, { focus = true } = {}) {
   body.setAttribute("aria-labelledby", `set-tab-${id}`);
   paintPreview();
   if (id === "pdf") mountPdfPreview();
-  if (id === "storage") refreshStorage();
+  if (id === "storage") (refreshStorage(), refreshSnapshots());
   renderList();
   list.scrollTop = 0;
 }
@@ -744,7 +774,7 @@ function storageSections() {
   }
 
   const largest = largestBooks(books);
-  const out = [section("Storage", h("div", { class: "set-card" }, meter, keep)), detail];
+  const out = [backupSection(), section("Storage", h("div", { class: "set-card" }, meter, keep)), detail];
   if (largest.length > 1) {
     out.push(
       section(
@@ -764,7 +794,286 @@ function storageSections() {
       )
     );
   }
+  out.push(snapshotSection());
   return out;
+}
+
+// ---- Backup -----------------------------------------------------------------
+// Making a backup file (everything, or the reading data alone), restoring one,
+// and the safety copies kept on the device — src/backup.js does the work.
+// `busy`: { kind, pct } while a backup is made or restored. `ready`: a made
+// backup waiting for the tap that opens the share sheet (iPhone / iPad).
+// `note`: what just happened, under the card.
+const bk = { busy: null, ready: null, note: null, error: false, snapshots: undefined };
+let restoreInput = null;
+
+async function refreshSnapshots() {
+  try {
+    bk.snapshots = (await listSnapshots()).map(({ data: _d, local: _l, ...meta }) => meta);
+  } catch (err) {
+    console.warn("Safety copies:", err);
+    bk.snapshots = [];
+  }
+  if (tab === "storage") renderList();
+}
+
+const when = (at) =>
+  new Date(at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const day = (at) => new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+const books_ = (n) => `${n} ${n === 1 ? "book" : "books"}`;
+
+function paintBusy() {
+  const node = list?.querySelector("[data-backup-busy]");
+  if (node && bk.busy) node.textContent = busyText();
+}
+const busyText = () => (bk.busy.kind === "restore" ? "Restoring…" : "Preparing…") + ` ${bk.busy.pct} %`;
+
+function setNote(text, error = false) {
+  bk.note = text;
+  bk.error = error;
+}
+
+// A backup: ask where (picker devices) inside the tap, then make it, then
+// hand it over — or wait for the tap that shares it (iPhone / iPad).
+async function startBackup(kind) {
+  if (bk.busy) return;
+  const handle = await pickSaveTarget(kind); // first: it must open inside the tap
+  if (handle === null) return;
+  bk.busy = { kind, pct: 0 };
+  bk.ready = null;
+  setNote(null);
+  renderList();
+  try {
+    const file = await makeBackup(kind, {
+      onProgress: (f) => {
+        bk.busy.pct = Math.min(100, Math.round(f * 100));
+        paintBusy();
+      },
+    });
+    bk.busy = null;
+    if (!handle && saveMethod() === "share") bk.ready = { kind, file };
+    else delivered(await deliverBackup(file, kind, handle), file, handle);
+  } catch (err) {
+    console.warn("Backup:", err);
+    bk.busy = null;
+    setNote(`The backup couldn’t be made: ${err?.message || err}`, true);
+  }
+  renderList();
+}
+async function shareReady() {
+  const { kind, file } = bk.ready;
+  try {
+    const via = await deliverBackup(file, kind);
+    if (via) {
+      bk.ready = null;
+      delivered(via, file);
+    }
+  } catch (err) {
+    setNote(`The backup couldn’t be saved: ${err?.message || err}`, true);
+  }
+  renderList();
+}
+function delivered(via, file, handle) {
+  const size = formatBytes(file.size) || "";
+  if (via === "file") setNote(`Saved as “${handle?.name || file.name}” (${size}).`);
+  else if (via === "share") setNote(`Backup handed over (${size}). Check it reached a safe place.`);
+  else if (via === "download") setNote(`Downloaded “${file.name}” (${size}).`);
+}
+
+function describeBackup(m) {
+  const s = m.summary || {};
+  const parts = [
+    books_(s.books || 0),
+    s.progress ? `progress in ${s.progress}` : null,
+    s.days ? `${s.days} ${s.days === 1 ? "day" : "days"} of reading stats` : null,
+  ].filter(Boolean);
+  const made = m.createdAt ? `Made on ${day(Date.parse(m.createdAt))}${m.version ? ` with Ream ${m.version}` : ""}` : "A Ream backup";
+  const kind =
+    m.kind === KIND.data
+      ? " It holds the reading data only: its books must already be in your library (or be imported first) to come back."
+      : "";
+  return `${made}: ${parts.join(", ")}.${kind} What it holds replaces the same here; anything else in your library is kept. A safety copy of your library is taken first.`;
+}
+
+async function pickedRestore(file) {
+  if (!file || bk.busy) return;
+  let opened;
+  try {
+    opened = await openBackup(file);
+  } catch (err) {
+    await showNoticeSheet("Can’t restore this file", err?.message || String(err));
+    return;
+  }
+  if (!(await showConfirmSheet("Restore this backup?", describeBackup(opened.manifest), "Restore"))) return;
+  bk.busy = { kind: "restore", pct: 0 };
+  setNote(null);
+  renderList();
+  let result;
+  try {
+    result = await restoreBackup(opened, {
+      onProgress: (f) => {
+        bk.busy.pct = Math.min(100, Math.round(f * 100));
+        paintBusy();
+      },
+    });
+  } catch (err) {
+    console.warn("Restore:", err);
+    bk.busy = null;
+    renderList();
+    await showNoticeSheet("The backup wasn’t restored", `${err?.message || err} Your library is as it was.`);
+    return;
+  }
+  await restored(result);
+}
+async function restored({ books: n, skipped }) {
+  const more = skipped.length
+    ? ` ${books_(skipped.length)} couldn’t come back because ${skipped.length === 1 ? "its file isn’t" : "their files aren’t"} in the backup or in your library: ${skipped.slice(0, 5).join(", ")}${skipped.length > 5 ? "…" : ""}. Import ${skipped.length === 1 ? "it" : "them"}, then restore again.`
+    : "";
+  await showNoticeSheet("Restored", `${books_(n)} and your reading are back.${more} Ream now reloads.`);
+  location.reload();
+}
+
+async function askRestoreSnapshot(s) {
+  if (bk.busy) return;
+  const ok = await showConfirmSheet(
+    "Go back to this safety copy?",
+    `Your reading progress, stats, series, settings and proofreading go back to how they were on ${when(s.at)}. Your books stay. A safety copy of how things are now is taken first, so this can be undone too.`,
+    "Go back"
+  );
+  if (!ok) return;
+  bk.busy = { kind: "restore", pct: 0 };
+  renderList();
+  try {
+    await restored(await restoreSnapshot(s.id));
+  } catch (err) {
+    console.warn("Safety copy restore:", err);
+    bk.busy = null;
+    renderList();
+    await showNoticeSheet("Nothing was changed", err?.message || String(err));
+  }
+}
+
+function backupSection() {
+  restoreInput ||= h("input", {
+    type: "file",
+    accept: ".zip,application/zip,application/x-zip-compressed",
+    "data-key": "backup:file",
+    hidden: true,
+    onchange: (e) => {
+      const f = e.target.files?.[0];
+      e.target.value = "";
+      pickedRestore(f);
+    },
+  });
+  const lastFull = lastBackup().full;
+  const lastData = lastBackup().data;
+  const at = lastBackupAt();
+  const due = backupDue(at, books.length);
+  const libBytes = (store.usage?.groups?.find((g) => g.key === "library")?.items || [])
+    .filter((i) => i.key !== "details")
+    .reduce((n, i) => n + i.bytes, 0);
+  const busy = bk.busy;
+
+  const status = h(
+    "div",
+    { class: "set-row", "data-key": "backup:status" },
+    rowHead(
+      at ? `Last backup ${agoLabel(at)}` : "Not backed up yet",
+      due
+        ? "Your library lives only on this device: if it is lost, or the browser’s data is cleared, it goes with it."
+        : "Back up again from time to time — the reading data alone is small enough to do often."
+    ),
+    h("span", { class: "set-badge " + (due ? "set-badge--warn" : "set-badge--ok") }, due ? "Due" : "Done")
+  );
+
+  const kindRow = (kind, label, hint, lastOf) => {
+    const mine = busy?.kind === kind;
+    const ready = bk.ready?.kind === kind;
+    const sub = mine
+      ? h("span", { "data-backup-busy": "" }, busyText())
+      : ready
+        ? `Ready · ${formatBytes(bk.ready.file.size)} — tap Save to choose where it goes.`
+        : lastOf
+          ? `${hint} Last: ${agoLabel(lastOf.at)}, ${formatBytes(lastOf.bytes)}.`
+          : hint;
+    return h(
+      "div",
+      { class: "set-row", "data-key": `backup:${kind}-row` },
+      h("div", { class: "set-row__head" }, h("span", { class: "set-row__label" }, label), h("span", { class: "set-row__hint" }, sub)),
+      ready
+        ? h("button", { class: "set-btn set-btn--primary", type: "button", "data-key": `backup:${kind}:save`, onclick: shareReady }, "Save…")
+        : h(
+            "button",
+            { class: "set-btn", type: "button", "data-key": `backup:${kind}`, disabled: !!busy, onclick: () => startBackup(kind) },
+            "Back up"
+          )
+    );
+  };
+
+  return section(
+    "Backup",
+    h(
+      "div",
+      { class: "set-card" },
+      status,
+      kindRow(
+        KIND.full,
+        "Full backup",
+        `Your books, covers and all your reading, in one file${libBytes ? ` of about ${formatBytes(libBytes)}` : ""}.`,
+        lastFull
+      ),
+      kindRow(KIND.data, "Reading data only", "Progress, stats, series, settings and proofreading — no book files, so it stays small.", lastData),
+      h(
+        "div",
+        { class: "set-row", "data-key": "backup:restore-row" },
+        rowHead(
+          busy?.kind === "restore" ? "Restoring…" : "Restore from a backup",
+          busy?.kind === "restore"
+            ? h("span", { "data-backup-busy": "" }, busyText())
+            : "Brings back what a backup file holds. Anything else in your library is kept."
+        ),
+        h(
+          "button",
+          { class: "set-btn", type: "button", "data-key": "backup:restore", disabled: !!busy, onclick: () => restoreInput.click() },
+          "Choose file…"
+        ),
+        restoreInput
+      )
+    ),
+    h(
+      "p",
+      { class: "set-note" + (bk.error ? " set-note--err" : ""), role: "status", "data-key": "backup:note" },
+      bk.note || saveAdvice()
+    )
+  );
+}
+
+function snapshotSection() {
+  const list_ = bk.snapshots;
+  const intro =
+    "Ream keeps a copy of your reading here before each update and before a restore, to go back to if something goes wrong. Book files aren’t in them, and they go if the browser’s data is cleared — they don’t replace a backup.";
+  const rows = !list_
+    ? [h("div", { class: "set-row" }, rowHead("Looking…"))]
+    : !list_.length
+      ? [h("div", { class: "set-row", "data-key": "snapshot:none" }, rowHead("None yet", "The first is taken at the next update of Ream."))]
+      : list_.map((s) =>
+          h(
+            "div",
+            { class: "set-row", "data-key": `snapshot:${s.id}`, "data-snapshot": s.reason },
+            rowHead(
+              s.reason === "restore" ? "Before a restore" : `Before Ream ${s.version}`,
+              [when(s.at), books_(s.summary?.books || 0), s.summary?.progress ? `progress in ${s.summary.progress}` : null]
+                .filter(Boolean)
+                .join(" · ")
+            ),
+            h(
+              "button",
+              { class: "set-btn", type: "button", "data-key": `snapshot:${s.id}:restore`, disabled: !!bk.busy, onclick: () => askRestoreSnapshot(s) },
+              "Go back"
+            )
+          )
+        );
+  return section("Safety copies", h("p", { class: "set-note set-note--intro" }, intro), h("div", { class: "set-card" }, rows));
 }
 
 // General: the app's own settings, whatever you read — one section each.

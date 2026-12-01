@@ -46,6 +46,7 @@ import { mountReadbar } from "./readbar.js";
 import { importFiles, pickFiles, createBook } from "./import.js";
 import { mountBrandMarks } from "./brand.js";
 import { ensurePersistentStorage, keepAwake } from "./device.js";
+import { snapshotOnUpdate } from "./backup.js";
 import { mountSettingsButton } from "./settings.js";
 import { preloadReaderFace } from "./readerprefs.js";
 import { loadStats, endSession } from "./stats.js";
@@ -216,6 +217,9 @@ async function migrateLegacy() {
   collectRefs();
   mountBrandMarks();
   wireEvents();
+  // A safety copy of the library as the last version left it, before this
+  // version's code reads (and migrates) anything — src/backup.js.
+  await snapshotOnUpdate();
   try {
     await loadState();
     await migrateLegacy();
