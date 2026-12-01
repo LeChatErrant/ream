@@ -1,7 +1,8 @@
 // =========================================================================
 // SETTINGS screen — reached from the Library header. Three tabs under the
 // bar: Books (Theme · Text · Page), PDF (page colours, trim, fit, spacing)
-// and General (app-wide: the screen's keep-awake). Books and PDF each pin a
+// and General (app-wide: the screen's keep-awake, and what the library takes
+// up on the device). Books and PDF each pin a
 // live preview at the top (beside the list on a desktop) while the list
 // scrolls; General is the list alone. Each tab ends with its own reset to
 // Ream's defaults (General's resets every tab), confirmed first.
@@ -10,7 +11,10 @@
 // UI prefs: ui.readerPrefs (the page — src/lib/reader-prefs.js builds its
 // CSS), ui.pdfPages (the PDF page colours, the same setting as the reader
 // drawer's "Dark pages" switch), ui.pdfView (how PDF pages are laid out —
-// src/pdf.js) and ui.keepAwake (src/device.js).
+// src/pdf.js) and ui.keepAwake (src/device.js). General's Storage section
+// is no setting: it reads the browser's storage estimate and persistence
+// (src/device.js) afresh each time the tab is shown (src/lib/storage.js does
+// the sums), and offers to ask for persistence when it isn't granted.
 //
 // The Books preview renders exactly like the reader: a sample passage in an
 // iframe styled with the real reader-theme.css plus the settings' generated
@@ -22,7 +26,7 @@
 // (src/lib/sample-pdf.js), at the boundary between its pages.
 // =========================================================================
 import { el, h } from "./dom.js";
-import { ui, saveUi } from "./state.js";
+import { ui, saveUi, books } from "./state.js";
 import { go } from "./router.js";
 import {
   READER_SETTINGS, THEMES, FONTS, SIZES, SPACINGS, PALETTES, AWAKE, DEFAULT_AWAKE, PDF_GAPS,
@@ -32,6 +36,9 @@ import { PDF_CHAPTERS_VERSION } from "./lib/pdf.js";
 import { makeSamplePdf } from "./lib/sample-pdf.js";
 import { markSvg, MARK_W, MARK_H } from "./lib/ream-mark.js";
 import { showConfirmSheet } from "./sheets.js";
+import { storageEstimate, storagePersisted, requestPersistentStorage } from "./device.js";
+import { storageBreakdown, partShares } from "./lib/storage.js";
+import { formatBytes } from "./lib/format.js";
 import { READER_THEME_CSS, readerPrefs, pdfThemed, pdfColors, pdfView, restyleReader } from "./readerprefs.js";
 
 const THEME_LABEL = { dark: "Dark", sepia: "Sepia", light: "Light", black: "Black" };
@@ -265,6 +272,7 @@ function showTab(id, { focus = true } = {}) {
   body.setAttribute("aria-labelledby", `set-tab-${id}`);
   paintPreview();
   if (id === "pdf") mountPdfPreview();
+  if (id === "general") measureStorage();
   renderList();
   list.scrollTop = 0;
 }
@@ -594,6 +602,113 @@ function pdfSections() {
   ];
 }
 
+// ---- Storage ----------------------------------------------------------------
+// Measured each time General is shown: the browser's estimate (undefined while
+// it is on its way, null when the browser has none) and whether the storage is
+// persistent (null: the browser can't say). `refused`: we asked and it said no.
+const store = { estimate: undefined, persisted: null, refused: false };
+let measuring = 0;
+async function measureStorage() {
+  const run = ++measuring;
+  const [estimate, persisted] = await Promise.all([storageEstimate(), storagePersisted()]);
+  if (run !== measuring) return;
+  Object.assign(store, { estimate, persisted });
+  if (tab === "general") renderList();
+}
+async function askPersist() {
+  const ok = await requestPersistentStorage();
+  store.persisted = ok || (await storagePersisted()) === true;
+  store.refused = !store.persisted;
+  if (tab === "general") renderList();
+}
+const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+const installed = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+
+function storageSections() {
+  const loading = store.estimate === undefined;
+  const s = storageBreakdown(store.estimate, books);
+  const shares = partShares(s.parts, s.used);
+  const shown = s.parts.filter((p) => p.bytes > 0);
+  const what = [s.counts.books && plural(s.counts.books, "book"), s.counts.pdfs && plural(s.counts.pdfs, "PDF")].filter(Boolean).join(" · ") || "No books yet";
+
+  const meter = h(
+    "div",
+    { class: "set-row set-row--stack set-storage", "data-key": "storage", "aria-busy": String(loading) },
+    h(
+      "div",
+      { class: "set-storage__head" },
+      h("span", { class: "set-storage__used", "data-storage": "used" }, loading ? "…" : formatBytes(s.used) || "0 KB"),
+      h("span", { class: "set-storage__of", "data-storage": "free" }, loading ? "Measuring…" : s.free != null ? `used · ${formatBytes(s.free)} free` : "used")
+    ),
+    h("span", { class: "set-row__hint" }, what),
+    h(
+      "div",
+      { class: "set-meter", role: "img", "aria-label": shown.map((p) => `${p.label} ${formatBytes(p.bytes)}`).join(", ") || "Nothing stored" },
+      s.parts.map((p, i) => (shares[i] ? h("span", { class: `set-meter__seg set-meter__seg--${p.key}`, style: `flex-grow:${shares[i]}` }) : null))
+    ),
+    shown.length
+      ? h(
+          "ul",
+          { class: "set-legend" },
+          shown.map((p) =>
+            h(
+              "li",
+              { class: "set-legend__item", "data-part": p.key },
+              h("span", { class: `set-legend__dot set-meter__seg--${p.key}`, "aria-hidden": "true" }),
+              h("span", { class: "set-legend__label" }, p.label),
+              h("span", { class: "set-legend__size" }, formatBytes(p.bytes))
+            )
+          )
+        )
+      : null
+  );
+
+  // Persistence: granted, not (with a way to ask), or unknown (no row).
+  let keep = null;
+  if (store.persisted === true) {
+    keep = h(
+      "div",
+      { class: "set-row", "data-key": "persist" },
+      rowHead("Protected from clean-up", "The browser won’t clear your library to free up space."),
+      h("span", { class: "set-badge set-badge--ok" }, "On")
+    );
+  } else if (store.persisted === false) {
+    const hint = store.refused
+      ? installed()
+        ? "The browser declined. It decides by itself, and usually agrees once Ream is used regularly."
+        : "The browser declined. It usually agrees once Ream is installed on the home screen."
+      : "If the device runs low on space, the browser may clear your library.";
+    keep = h(
+      "div",
+      { class: "set-row", "data-key": "persist" },
+      rowHead("Not protected from clean-up", hint),
+      h("button", { class: "set-btn", type: "button", "data-key": "persist:ask", onclick: askPersist }, store.refused ? "Try again" : "Protect")
+    );
+  }
+
+  const out = [section("Storage", h("div", { class: "set-card" }, meter, keep))];
+  if (s.largest.length > 1) {
+    out.push(
+      section(
+        "Largest books",
+        h(
+          "div",
+          { class: "set-card" },
+          s.largest.map((b) =>
+            h(
+              "div",
+              { class: "set-row set-row--book", "data-book": b.id },
+              rowHead(b.title, [b.pdf ? "PDF" : null, b.author || null].filter(Boolean).join(" · ") || null),
+              h("span", { class: "set-row__value" }, formatBytes(b.bytes))
+            )
+          )
+        )
+      )
+    );
+  }
+  return out;
+}
+
 // General: the app's own settings, whatever you read — one section each.
 function generalSections() {
   return [
@@ -610,6 +725,7 @@ function generalSections() {
         )
       )
     ),
+    ...storageSections(),
   ];
 }
 

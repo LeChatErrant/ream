@@ -395,3 +395,63 @@ test.describe("settings tabs", () => {
     for (const k of ["readerPrefs", "pdfPages", "pdfView", "keepAwake"]) expect(stored?.[k]).toBeUndefined();
   });
 });
+
+test.describe("storage", () => {
+  // The browser decides persistence by itself (headless Chromium varies), so
+  // it is pinned: not persistent, and granted from the `grantAt`-th request on
+  // (the app's own silent request at boot is the first; never, by default —
+  // a plain number, as Infinity doesn't survive the trip into the page).
+  const pinPersistence = (page, { grantAt = 1e9 } = {}) =>
+    page.addInitScript((grantAt) => {
+      let on = false;
+      let asked = 0;
+      navigator.storage.persisted = async () => on;
+      navigator.storage.persist = async () => (on = ++asked >= grantAt);
+    }, grantAt);
+
+  test("General shows what the library takes up, and the largest books", async ({ page }) => {
+    // Refused at boot, granted when asked from Settings.
+    await pinPersistence(page, { grantAt: 2 });
+    await openApp(page);
+    await importBook(page, "basic.epub", "The Lamplighter");
+    await importBook(page, "text.pdf", "Printed Matter");
+    await openSettings(page);
+    await tab(page, "General").click();
+
+    const used = page.locator("[data-storage='used']");
+    await expect(page.locator(".set-storage")).toHaveAttribute("aria-busy", "false");
+    await expect(used).toHaveText(/^\d+(\.\d)? (KB|MB|GB)$/);
+    await expect(page.locator(".set-storage .set-row__hint")).toHaveText("1 book · 1 PDF");
+    await expect(page.locator(".set-legend__item[data-part='books']")).toContainText("Books");
+    await expect(page.locator(".set-legend__item[data-part='pdfs']")).toContainText("PDFs");
+    await expect(page.locator(".set-meter__seg").first()).toBeVisible();
+
+    // Both books, largest first, each with its size.
+    const rows = page.locator(".set-row--book");
+    await expect(rows).toHaveCount(2);
+    await expect(rows.locator(".set-row__value").first()).toHaveText(/\d+(\.\d)? (KB|MB)/);
+    await expect(page.locator(".set-row--book", { hasText: "Printed Matter" })).toContainText("PDF");
+
+    // Not protected yet: asking makes it so.
+    const keep = page.locator(".set-row[data-key='persist']");
+    await expect(keep).toContainText("Not protected from clean-up");
+    await page.getByRole("button", { name: "Protect" }).click();
+    await expect(keep).toContainText("Protected from clean-up");
+    await expect(keep.locator(".set-badge")).toHaveText("On");
+
+    // The storage section isn't a setting: nothing to reset.
+    await expect(page.locator(".set-reset")).toBeDisabled();
+  });
+
+  test("a refused request says so and can be tried again", async ({ page }) => {
+    await pinPersistence(page);
+    await openApp(page);
+    await openSettings(page);
+    await tab(page, "General").click();
+    await expect(page.locator(".set-storage .set-row__hint")).toHaveText("No books yet");
+    await expect(page.locator(".set-row--book")).toHaveCount(0);
+    await page.getByRole("button", { name: "Protect" }).click();
+    await expect(page.locator(".set-row[data-key='persist']")).toContainText("The browser declined");
+    await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  });
+});
