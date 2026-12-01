@@ -8,6 +8,10 @@ describe("formatBytes", () => {
     expect(formatBytes(1.5 * 1024 * 1024)).toBe("1.5 MB");
     expect(formatBytes(200 * 1024)).toBe("200 KB");
   });
+  it("shows GB from 1024 MB up", () => {
+    expect(formatBytes(1024 * 1024 * 1024)).toBe("1.0 GB");
+    expect(formatBytes(64.25 * 1024 * 1024 * 1024)).toBe("64.3 GB");
+  });
   it("never rounds a nonzero size down to 0 KB", () => {
     expect(formatBytes(10)).toBe("1 KB");
   });

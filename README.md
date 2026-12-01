@@ -60,7 +60,11 @@ Everything runs locally in the browser — no book ever leaves your device.
       zoom is kept per book as before
     - **Space between pages** — none, small (the original) or large
   - **General** — app-wide: keep the screen awake for 2, 5 or 10 minutes
-    after the last scroll or tap, or always
+    after the last scroll or tap, or always; and **Storage** — what the
+    library takes up (used and free, a bar split into books, PDFs, covers and
+    the rest), whether the browser has made it safe from clean-up (with a
+    *Protect* button to ask when it hasn't), and the five largest books
+    (`src/lib/storage.js`)
 
   Each tab ends with its own **Reset … to Ream defaults** (General's resets
   every tab), confirmed first.

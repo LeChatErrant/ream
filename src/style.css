@@ -3040,12 +3040,52 @@ button.st-cal__day { cursor: pointer; -webkit-tap-highlight-color: transparent; 
   .set-reset:not(:disabled):hover { color: var(--text-primary); background: var(--surface); }
 }
 
+/* Storage (General): the total, a bar of what it is made of, a legend; the
+   persistence status; the largest books. */
+.set-storage { gap: 8px; }
+.set-storage__head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.set-storage__used { font: 600 22px var(--font-ui); color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.set-storage__of { font: 400 13px var(--font-ui); color: var(--text-muted); }
+.set-meter { display: flex; gap: 2px; height: 8px; margin-top: 4px; border-radius: 4px; overflow: hidden; background: var(--track); }
+.set-meter__seg { display: block; min-width: 3px; flex-basis: 0; }
+.set-meter__seg--books { background: var(--fill-cover); }
+.set-meter__seg--pdfs { background: var(--proof); }
+.set-meter__seg--covers { background: var(--ok); }
+.set-meter__seg--other { background: var(--dashed); }
+.set-legend { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 7px; }
+.set-legend__item { display: flex; align-items: center; gap: 9px; font: 400 13px var(--font-ui); color: var(--text-body); }
+.set-legend__dot { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.set-legend__label { flex: 1; min-width: 0; }
+.set-legend__size,
+.set-row__value { flex: none; font: 400 13px var(--font-ui); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.set-row--book .set-row__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.set-row--book .set-row__hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.set-badge { flex: none; padding: 4px 10px; border-radius: 999px; font: 600 12px var(--font-ui); }
+.set-badge--ok { color: var(--ok); background: var(--ok-soft); }
+.set-btn {
+  appearance: none;
+  flex: none;
+  min-height: 34px;
+  padding: 6px 14px;
+  border: 1px solid var(--border-2f);
+  border-radius: 999px;
+  background: var(--pill);
+  color: var(--text-primary);
+  font: 500 13px var(--font-ui);
+  cursor: pointer;
+}
+.set-btn:active { background: var(--row-current); }
+@media (hover: hover) {
+  .set-btn:hover { background: var(--row-current); }
+}
+
 .set-bar .sbar__icon:focus-visible,
 .set-theme:focus-visible,
 .set-font:focus-visible,
 .set-seg__opt:focus-visible,
 .set-stepper__btn:focus-visible,
-.set-reset:focus-visible { outline: 2px solid var(--text-muted); outline-offset: 2px; }
+.set-reset:focus-visible,
+.set-btn:focus-visible { outline: 2px solid var(--text-muted); outline-offset: 2px; }
 .set-row--switch:focus-visible { outline: 2px solid var(--text-muted); outline-offset: -2px; }
 
 /* =========================================================================

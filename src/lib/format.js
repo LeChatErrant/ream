@@ -23,6 +23,7 @@ export function formatCompactNumber(n) {
 export function formatBytes(n) {
   if (!n) return "";
   const mb = n / (1024 * 1024);
+  if (mb >= 1024) return (mb / 1024).toFixed(1) + " GB";
   if (mb >= 1) return mb.toFixed(1) + " MB";
   return Math.max(1, Math.round(n / 1024)) + " KB";
 }

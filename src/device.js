@@ -4,7 +4,8 @@
 //   • Persistent storage — the whole library (books, progress, proofreading)
 //     lives in IndexedDB, which the browser may evict under storage pressure
 //     unless the origin is marked persistent. We ask once at boot, silently
-//     (a no-op when already granted).
+//     (a no-op when already granted). The Settings screen's General tab
+//     shows whether it was granted, and can ask again.
 //
 //   • Screen wake lock — while you are actively reading, the phone shouldn't
 //     dim halfway through a chapter. Reading activity (scrolls, taps) holds a
@@ -65,4 +66,28 @@ export async function ensurePersistentStorage() {
   const s = navigator.storage;
   if (!s?.persisted || !s.persist) return;
   if (!(await s.persisted().catch(() => false))) await s.persist().catch(() => {});
+}
+
+/**
+ * Whether the library's storage is persistent: true / false, or null when the
+ * browser can't say (no StorageManager) — the Settings screen's Storage section.
+ */
+export async function storagePersisted() {
+  const s = navigator.storage;
+  if (!s?.persisted) return null;
+  return s.persisted().catch(() => null);
+}
+
+/** Ask for persistent storage now (Settings' "Protect"); resolves to whether it is. */
+export async function requestPersistentStorage() {
+  const s = navigator.storage;
+  if (!s?.persist) return false;
+  return s.persist().catch(() => false);
+}
+
+/** The browser's estimate of the origin's usage and quota, or null when it has none. */
+export async function storageEstimate() {
+  const s = navigator.storage;
+  if (!s?.estimate) return null;
+  return s.estimate().catch(() => null);
 }
