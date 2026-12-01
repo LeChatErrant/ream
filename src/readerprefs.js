@@ -20,7 +20,7 @@ import readerThemeCss from "./reader-theme.css?raw";
 import { ui } from "./state.js";
 import {
   READER_SETTINGS, DEFAULTS, PALETTES, PDF_VIEW_DEFAULTS, normalizePrefs, prefsCss, themeCss, layoutKey, pdfPageColors,
-  normalizePdfView, isDefaultPdfView,
+  normalizePdfView, isDefaultPdfView, fontFaces, withoutFaces, primaryFamily,
 } from "./lib/reader-prefs.js";
 
 const THEME_ID = "webnovel-theme";
@@ -55,11 +55,80 @@ export const pdfColors = () => (pdfThemed() ? pdfPageColors(readerPrefs().theme)
 
 // Content hook: the reading theme, inline, so the text paints already styled
 // (no flash, no fetch, works offline). "Keep the book's own formatting" leaves
-// out the theme's typeface / alignment / spacing rules.
+// out the theme's typeface / alignment / spacing rules. The reading face
+// itself comes already loaded when it can (shareFace), and its @font-face
+// rules are then left out.
 export function injectReaderTheme(contents) {
   const doc = contents?.document;
   if (!doc) return;
-  writeStyle(doc, THEME_ID, themeCss(READER_THEME_CSS, isPdf ? DEFAULTS : readerPrefs()));
+  const prefs = isPdf ? DEFAULTS : readerPrefs();
+  const family = primaryFamily(prefs.font);
+  const css = themeCss(READER_THEME_CSS, prefs);
+  writeStyle(doc, THEME_ID, shareFace(doc, family) ? withoutFaces(css, family) : css);
+}
+
+// ---- One loaded face for every chapter -----------------------------------
+// Every chapter is a fresh document. Left to the theme's @font-face rules,
+// each one fetches the face again (through the service worker), keeps its
+// text unseen until it arrives (font-display: block) and then lays the
+// chapter out a second time in it — most of the time a chapter change took.
+// Instead the face is loaded once here, in the app, and the loaded FontFace
+// objects are added to each chapter's own font set as it is created: the
+// text lays out once, in the right face, with nothing to fetch. Until the
+// face has loaded (the first chapter after launch, a typeface just picked),
+// or in a browser that won't take a face from another document, the
+// theme's rules load it in the chapter as before.
+const THEME_FACES = fontFaces(READER_THEME_CSS);
+const faceLoads = new Map(); // family -> the load under way, or its FontFaces once loaded
+let canShareFaces = typeof FontFace === "function";
+
+function loadFace(family) {
+  if (!family || !canShareFaces || faceLoads.has(family)) return;
+  const faces = THEME_FACES.filter((f) => f.family === family).map(
+    (f) =>
+      new FontFace(f.family, `url("${f.url}")`, {
+        weight: f.weight,
+        style: f.style,
+        unicodeRange: f.unicodeRange,
+        display: f.display,
+      })
+  );
+  if (!faces.length) return;
+  faceLoads.set(
+    family,
+    Promise.all(faces.map((f) => f.load())).then(
+      () => faceLoads.set(family, faces),
+      // Not cached and offline, say: the chapters load it themselves, and
+      // the next chapter tries again.
+      () => faceLoads.delete(family)
+    )
+  );
+}
+
+// Add the family's loaded faces to a chapter document. False when they
+// aren't ready (loading starts) or can't be shared — the theme's rules then
+// stay in.
+function shareFace(doc, family) {
+  const faces = faceLoads.get(family);
+  if (!Array.isArray(faces)) {
+    loadFace(family);
+    return false;
+  }
+  const set = doc.fonts;
+  if (!set?.add) return false;
+  try {
+    for (const f of faces) if (!set.has(f)) set.add(f);
+    return true;
+  } catch (err) {
+    console.warn("Can't share the reading face with the chapter:", err);
+    canShareFaces = false;
+    return false;
+  }
+}
+
+/** Start loading the reading face, so the first chapter opened already has it. */
+export function preloadReaderFace() {
+  loadFace(primaryFamily(readerPrefs().font));
 }
 
 // Content hook: the settings' overrides go in after the reading theme (and
@@ -125,6 +194,7 @@ export const readerPageColor = () => PALETTES[shownTheme()].page;
 export function mountReaderPrefs(opts, { pdf }) {
   host = opts;
   isPdf = !!pdf;
+  loadFace(primaryFamily((isPdf ? DEFAULTS : readerPrefs()).font));
   applyChrome();
 }
 
@@ -161,6 +231,7 @@ function setThemeColor(color) {
  * keeping your place, and recolour the chrome. A no-op with no book open.
  */
 export function restyleReader() {
+  preloadReaderFace(); // a typeface just picked: the next chapters get it loaded
   if (!host) return;
   host.setPdfView?.(); // a PDF's pages: colours and layout
   const restyle = () => {

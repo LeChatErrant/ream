@@ -248,6 +248,48 @@ export function pdfPageColors(theme) {
     : { background: c.pdfPage, foreground: c.text };
 }
 
+// ---- The theme's typefaces, as data ----------------------------------------
+// Each chapter is its own document, so a face declared only in the injected
+// theme is fetched and decoded again for every chapter — through the service
+// worker, with the text held unseen (font-display: block) until it arrives,
+// then laid out a second time. src/readerprefs.js instead loads the chosen
+// face once in the app and hands the loaded faces to each chapter; these are
+// the theme's @font-face rules it builds them from.
+const FACE_RULE = /@font-face\s*\{([^}]*)\}/g;
+const descriptor = (body, name) => body.match(new RegExp(`(?:^|[;\\s])${name}\\s*:\\s*([^;]+)`))?.[1].trim();
+
+/** The @font-face rules in `css`: { family, url, weight, style, unicodeRange, display }. */
+export function fontFaces(css) {
+  const out = [];
+  for (const [, body] of css.matchAll(FACE_RULE)) {
+    const family = descriptor(body, "font-family")?.replace(/^["']|["']$/g, "");
+    const url = descriptor(body, "src")?.match(/url\(\s*["']?([^"')]+)["']?\s*\)/)?.[1];
+    if (!family || !url) continue;
+    out.push({
+      family,
+      url,
+      weight: descriptor(body, "font-weight") || "normal",
+      style: descriptor(body, "font-style") || "normal",
+      unicodeRange: descriptor(body, "unicode-range") || "U+0-10FFFF",
+      display: descriptor(body, "font-display") || "auto",
+    });
+  }
+  return out;
+}
+
+/** The theme's @font-face rules for one family, dropped (they're supplied loaded instead). */
+export function withoutFaces(css, family) {
+  return css.replace(FACE_RULE, (rule, body) =>
+    descriptor(body, "font-family")?.replace(/^["']|["']$/g, "") === family ? "" : rule
+  );
+}
+
+/** The face a typeface choice reads in — the first family of its stack — or null for System. */
+export function primaryFamily(font) {
+  const stack = (FONTS[font] || FONTS[DEFAULTS.font]).stack;
+  return stack.match(/^\s*"([^"]+)"/)?.[1] ?? null;
+}
+
 // ---- The theme, with or without the book's own formatting ---------------
 // reader-theme.css marks the rules that override the book's typeface,
 // alignment, indents and spacing; "keep the book's own formatting" drops them

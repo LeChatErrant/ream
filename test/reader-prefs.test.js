@@ -19,6 +19,9 @@ import {
   PDF_GAPS,
   normalizePdfView,
   isDefaultPdfView,
+  fontFaces,
+  withoutFaces,
+  primaryFamily,
 } from "../src/lib/reader-prefs.js";
 
 const THEME = readFileSync(new URL("../src/reader-theme.css", import.meta.url), "utf8");
@@ -309,5 +312,48 @@ describe("reader prefs: the PDF page view", () => {
     });
     expect(isDefaultPdfView({ gap: "large" })).toBe(false);
     expect(isDefaultPdfView({ gap: "toString" })).toBe(true);
+  });
+});
+
+describe("reader prefs: the theme's faces", () => {
+  const faces = fontFaces(THEME);
+
+  it("reads every @font-face rule of the theme", () => {
+    expect(faces.length).toBe((THEME.match(/@font-face/g) || []).length);
+    expect(faces.find((f) => f.url.endsWith("NotoSerif-Regular.woff2"))).toEqual({
+      family: "Noto Serif",
+      url: "/fonts/NotoSerif-Regular.woff2",
+      weight: "400",
+      style: "normal",
+      unicodeRange: "U+0-10FFFF",
+      display: "block",
+    });
+    const inter = faces.find((f) => f.url.endsWith("Inter-var.woff2"));
+    expect(inter.weight).toBe("200 900");
+    expect(inter.unicodeRange).toMatch(/^U\+0000-00FF, /);
+  });
+
+  it("every typeface choice but System reads in a face the theme declares", () => {
+    for (const font of Object.keys(FONTS)) {
+      const family = primaryFamily(font);
+      if (font === "system") expect(family).toBeNull();
+      else
+        expect(
+          faces.some((f) => f.family === family),
+          font
+        ).toBe(true);
+    }
+    expect(primaryFamily(DEFAULTS.font)).toBe("Noto Serif");
+    expect(primaryFamily("georgia")).toBe("Noto Serif");
+  });
+
+  it("leaves out one family's rules and nothing else", () => {
+    const out = withoutFaces(THEME, "Spectral");
+    expect(fontFaces(out).some((f) => f.family === "Spectral")).toBe(false);
+    expect(fontFaces(out).length).toBe(faces.filter((f) => f.family !== "Spectral").length);
+    // The rest of the theme is untouched.
+    expect(out.replace(/\s+/g, "")).toBe(
+      THEME.replace(/@font-face\s*\{[^}]*Spectral[^}]*\}/g, "").replace(/\s+/g, "")
+    );
   });
 });

@@ -13,10 +13,16 @@
    variable fonts (one file per style covers every weight), Merriweather as its
    regular + bold cuts.
 
-   `font-display: block`: every chapter is its own document, so each one loads
-   the face again (from cache — a few ms). With `swap` the text painted first in
-   the fallback (Noto Serif) and then visibly switched; `block` keeps it unseen
-   for those ms instead, so it appears once, in the chosen face.
+   The chosen face normally reaches each chapter already loaded: the app loads
+   it once and hands it to every chapter document (shareFace in
+   src/readerprefs.js), which then leaves that face's rules below out. They
+   stay the fallback — the first chapter after launch, a face just picked —
+   and supply the other faces (Noto Serif's Cyrillic behind Spectral, say).
+
+   `font-display: block`: when a chapter does load a face itself, `swap` would
+   paint the text first in the fallback (Noto Serif) and then visibly switch;
+   `block` keeps it unseen for those ms instead, so it appears once, in the
+   chosen face.
 
    Font paths are written as `/fonts/...`; readerprefs.js rewrites the `/fonts/`
    prefix to the app's real base URL at inject time so they resolve under the

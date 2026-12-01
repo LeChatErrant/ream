@@ -49,6 +49,7 @@ import { consumeShareMarker, receiveOutsideBooks } from "./launch.js";
 import { mountBrandMarks } from "./brand.js";
 import { ensurePersistentStorage, keepAwake } from "./device.js";
 import { mountSettingsButton } from "./settings.js";
+import { preloadReaderFace } from "./readerprefs.js";
 import { loadStats, endSession } from "./stats.js";
 import { refreshStats } from "./statsview.js";
 import {
@@ -230,6 +231,9 @@ async function migrateLegacy() {
   ensurePersistentStorage();
   // A book handed over by another app (Open with / Share) opens on top.
   receiveOutsideBooks(shared);
+  // Load the reading face while the library is up, so the first chapter
+  // opened already has it (readerprefs.js).
+  (window.requestIdleCallback || setTimeout)(preloadReaderFace);
 })();
 
 function repaintStats() {

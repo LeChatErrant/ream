@@ -112,6 +112,59 @@ test.describe("typefaces", () => {
     expect(faces.filter((f) => !f.endsWith(" block"))).toEqual([]);
   });
 
+  // Each chapter is its own document. Left to the theme's @font-face rules,
+  // every chapter fetched the face again (through the service worker on a
+  // phone), kept its text unseen until it arrived and then laid itself out a
+  // second time — most of what a chapter change cost. The app loads the face
+  // once and hands it to each chapter loaded, so a chapter fetches nothing.
+  for (const [font, file] of [
+    ["default", "NotoSerif-"],
+    ["spectral", "Spectral-"],
+  ]) {
+    test(`${font}: a new chapter gets the face already loaded, without fetching it`, async ({ page }) => {
+      await openApp(page);
+      await importBook(page, "basic.epub", "The Lamplighter");
+      if (font !== "default") {
+        await setFont(page, font);
+        await page.reload();
+      }
+      await startReading(page, "The Lamplighter");
+      await expect(chapter(page).locator("h1")).toHaveText("Chapter 1");
+      // The app has loaded the face (in its own document, not a chapter's).
+      await expect
+        .poll(() =>
+          page.evaluate(
+            (file) => performance.getEntriesByType("resource").some((e) => e.name.includes(file)),
+            file
+          )
+        )
+        .toBe(true);
+      await chapter(page).locator(".cn-card").click();
+      await expect(chapter(page).locator("h1")).toHaveText("Chapter 2");
+
+      const fetched = [];
+      page.on("request", (r) => r.url().includes("/fonts/") && fetched.push(r.url()));
+      await chapter(page).locator(".cn-card").click();
+      await expect(chapter(page).locator("h1")).toHaveText("Chapter 3");
+      // The chapter's theme leaves the face's rules out, its font set holds the
+      // face loaded, and the text is drawn in it.
+      const doc = await chapter(page)
+        .locator("body")
+        .evaluate((b, file) => {
+          const d = b.ownerDocument;
+          return {
+            rules: d.getElementById("webnovel-theme").textContent.includes(file),
+            loaded: d.fonts.status,
+          };
+        }, file);
+      expect(doc).toEqual({ rules: false, loaded: "loaded" });
+      await expect
+        .poll(async () => (await drawnFonts(page, "Chapter 3, paragraph 1.")).map((f) => f.isCustomFont))
+        .toEqual([true]);
+      expect(fetched).toEqual([]);
+    });
+  }
+
   // Spectral, Literata and Merriweather ship Latin only; their stacks fall
   // back to the bundled Noto Serif, so Cyrillic looks the same on every device.
   for (const font of ["default", "spectral"]) {

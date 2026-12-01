@@ -199,7 +199,8 @@ one concern:
 - `src/readbar.js` — the phone's auto-hiding bottom bar (chapter steps, top / end)
 - `src/settings.js` — the Settings screen (from the Library): its tabs and live previews
 - `src/readerprefs.js` — the reading settings applied to the reader: theme +
-  override CSS per chapter, chrome colours, layout key, keeping your place
+  override CSS per chapter, the reading face loaded once for every chapter,
+  chrome colours, layout key, keeping your place
 - `src/pwa.js` — install prompt + service-worker update banner
 - `src/device.js` — persistent-storage request + reading wake lock
 - `src/lib/` — pure, unit-tested helpers (`text`, `chapters`, `format` math,
