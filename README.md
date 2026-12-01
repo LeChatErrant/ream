@@ -20,10 +20,10 @@ Everything runs locally in the browser — no book ever leaves your device.
   redraws the pages in the reading theme's colours (`src/pdf.js`, `src/lib/pdf.js`)
 - Chapters menu (drawer) — jump to any chapter, current one highlighted
 - **Reading settings** — the Library header's settings button opens a
-  full-screen Settings page in three tabs — **Books**, **PDF** and
-  **General** (the last one open is kept for the session). Books and PDF each
-  pin a live preview above the list (beside it on a desktop); General is the
-  list alone. One look for every book:
+  full-screen Settings page in four tabs — **Books**, **PDF**, **General**
+  and **Storage** (the last one open is kept for the session). Books and PDF
+  each pin a live preview above the list (beside it on a desktop); General
+  and Storage are the list alone. One look for every book:
   - **Books** — the preview is the reader's own page (its theme and styles, at
     real size, in a frame like the reader's)
     - **Theme** — Dark (the original), Sepia, Light or Black (OLED); while
@@ -45,8 +45,8 @@ Everything runs locally in the browser — no book ever leaves your device.
     - **Page colours** — as printed or in the theme's colours (the drawer's
       Dark pages switch is the same setting; the theme followed is the Books
       tab's, shown with a link there)
-    - **Trim margins** — hides the pages' blank margins so the text fills the
-      width: the printed area is found by drawing pages small, one steady crop
+    - **Trim margins** — on by default (since v0.1.189): hides the pages'
+      blank margins so the text fills the width: the printed area is found by drawing pages small, one steady crop
       is worked out for odd and for even pages from a spread of sample pages,
       and a page is only ever widened past it, never cut (`src/lib/pdf-view.js`)
     - **Open at** — fit width, or fit page (the whole page in view); it sets
@@ -54,7 +54,10 @@ Everything runs locally in the browser — no book ever leaves your device.
       zoom is kept per book as before
     - **Space between pages** — none, small (the original) or large
   - **General** — app-wide: keep the screen awake for 2, 5 or 10 minutes
-    after the last scroll or tap, or always; and **Storage** — used and free,
+    after the last scroll or tap, or always; and **Text selection** (on by
+    default) — off, a long press on a book's text selects nothing (PDF pages
+    are drawn as images, so there is no text to select either way)
+  - **Storage** — no settings, just what Ream takes up: used and free,
     with a bar of the four groups, and *What's stored*: every part measured on
     its own — **Library** (EPUBs, PDFs, covers, book details), **Your
     reading** (progress, reading stats, proofreading, settings & app state),
@@ -64,10 +67,11 @@ Everything runs locally in the browser — no book ever leaves your device.
     button to ask when it hasn't); and the five largest books
     (`src/storage.js` reads every store, `src/lib/storage.js` does the sums)
 
-  Each tab ends with its own **Reset … to Ream defaults** (General's resets
-  every tab), confirmed first.
+  Each settings tab ends with its own **Reset … to Ream defaults** (General's
+  resets every tab), confirmed first; Storage has none.
 
-  The defaults are the original look and behaviour and add no CSS at all; a
+  The defaults are the original look and behaviour (except trimmed PDF
+  margins) and add no CSS at all; a
   saved reading spot only reuses its exact pixel offset in the layout it was
   saved in (a PDF's page-and-fraction spot is the same line trimmed or not)
   (`src/settings.js`, `src/readerprefs.js`, `src/lib/reader-prefs.js`;

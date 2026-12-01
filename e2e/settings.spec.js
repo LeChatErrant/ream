@@ -208,7 +208,7 @@ async function openPdf(page) {
 }
 
 test.describe("settings tabs", () => {
-  test("Books, PDF and General each show their own list and preview", async ({ page }) => {
+  test("Books, PDF, General and Storage each show their own list and preview", async ({ page }) => {
     await openApp(page);
     await openSettings(page);
     // A fresh session opens on Books.
@@ -240,22 +240,31 @@ test.describe("settings tabs", () => {
     await expect(page.getByRole("radiogroup", { name: "Keep the screen awake" })).toBeVisible();
     await expect(page.locator(".set-preview--books")).toBeHidden();
     await expect(pdfPreview(page)).toBeHidden();
+    await expect(page.getByRole("switch", { name: /Text selection/ })).toBeVisible();
+    await expect(page.locator(".set-storage")).toHaveCount(0);
+
+    // Storage: the list on its own, and no settings to reset.
+    await tab(page, "Storage").click();
+    await expect(page.locator(".set-storage")).toBeVisible();
+    await expect(page.locator(".set-preview--books")).toBeHidden();
+    await expect(pdfPreview(page)).toBeHidden();
+    await expect(page.locator(".set-reset")).toHaveCount(0);
 
     // The arrow keys walk the tabs.
-    await tab(page, "General").focus();
+    await tab(page, "Storage").focus();
     await page.keyboard.press("ArrowRight");
     await expect(tab(page, "Books")).toHaveAttribute("aria-selected", "true");
     await expect(tab(page, "Books")).toBeFocused();
     await page.keyboard.press("ArrowRight");
     await expect(tab(page, "PDF")).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("End");
-    await expect(tab(page, "General")).toHaveAttribute("aria-selected", "true");
+    await expect(tab(page, "Storage")).toHaveAttribute("aria-selected", "true");
     await expect(tab(page, "Books")).toHaveAttribute("tabindex", "-1");
 
     // The last tab is kept for the session.
     await page.goBack();
     await openSettings(page);
-    await expect(tab(page, "General")).toHaveAttribute("aria-selected", "true");
+    await expect(tab(page, "Storage")).toHaveAttribute("aria-selected", "true");
   });
 
   test("the PDF preview follows every PDF setting", async ({ page }) => {
@@ -264,17 +273,18 @@ test.describe("settings tabs", () => {
     await tab(page, "PDF").click();
     const pv = pdfPages(page, ".set-preview--pdf");
     await expect(pv.at(2).locator("canvas")).toBeVisible({ timeout: 20_000 });
-    // Today's look: the page as printed, today's gap.
-    const printed = await pv.shape(1);
-    expect(printed).toBeCloseTo(648 / 432, 1);
+    // Ream's defaults: the margins trimmed (a page of another shape than the
+    // sheet), pages as printed, the original gap.
+    await expect(page.getByRole("switch", { name: /Trim margins/ })).toHaveAttribute("aria-checked", "true");
+    await expect.poll(() => pv.shape(1)).not.toBeCloseTo(648 / 432, 1);
     expect(await pv.gap(1)).toBeCloseTo(10, 0);
     await expect(pv.container).not.toHaveClass(/pdf-dark/);
 
     await page.getByRole("radio", { name: "In the theme’s colours" }).click();
     await expect(pv.container).toHaveClass(/pdf-dark/);
-    // Trimmed, the margins go: a page of a different shape.
+    // Untrimmed, the whole sheet: the page's printed shape.
     await page.getByRole("switch", { name: /Trim margins/ }).click();
-    await expect.poll(() => pv.shape(1)).not.toBeCloseTo(printed, 2);
+    await expect.poll(() => pv.shape(1)).toBeCloseTo(648 / 432, 1);
     await page.getByRole("radio", { name: "Large" }).click();
     await expect.poll(() => pv.gap(1)).toBeCloseTo(28, 0);
     await page.getByRole("radio", { name: "None" }).click();
@@ -291,9 +301,16 @@ test.describe("settings tabs", () => {
     await importBook(page, "pages.pdf", "Long Pages");
     await openPdf(page);
     const pdf = pdfPages(page, "#viewer");
-    const printed = await pdf.shape(1);
-    expect(printed).toBeCloseTo(792 / 612, 2);
+    const printed = 792 / 612;
+    // Trimmed by default: not the sheet's shape.
+    await expect.poll(() => pdf.shape(1)).not.toBeCloseTo(printed, 2);
     expect(await pdf.gap(1)).toBeCloseTo(10, 0);
+    // The links and anything else over the page sit on its whole sheet,
+    // shifted by the trim.
+    const sheet = await box(pdf.at(3).locator(".pdf-sheet"));
+    const shown = await box(pdf.at(3));
+    expect(sheet.width).toBeGreaterThan(shown.width + 10);
+    expect(sheet.left).toBeLessThan(shown.left);
 
     // Read to halfway down page 3.
     await page.evaluate(() => {
@@ -305,7 +322,7 @@ test.describe("settings tabs", () => {
     const was = await readerSpot(page);
     await page.waitForTimeout(600); // the spot is saved
 
-    // Trim, and more space between the pages.
+    // The whole sheet, and more space between the pages.
     await leaveReader(page);
     await openSettings(page);
     await tab(page, "PDF").click();
@@ -313,19 +330,13 @@ test.describe("settings tabs", () => {
     await page.getByRole("radio", { name: "Large" }).click();
     await page.goBack();
     await openPdf(page);
-    await expect.poll(() => pdf.shape(1)).not.toBeCloseTo(printed, 2);
+    await expect.poll(() => pdf.shape(1)).toBeCloseTo(printed, 2);
     expect(await pdf.gap(1)).toBeCloseTo(28, 0);
     // The same line of the same page is at the top of the screen.
     await expect.poll(async () => (await readerSpot(page))?.page).toBe(3);
     expect((await readerSpot(page)).frac).toBeCloseTo(was.frac, 2);
-    // The links and anything else over the page sit on its whole sheet,
-    // shifted by the trim.
-    const sheet = await box(pdf.at(3).locator(".pdf-sheet"));
-    const shown = await box(pdf.at(3));
-    expect(sheet.width).toBeGreaterThan(shown.width + 10);
-    expect(sheet.left).toBeLessThan(shown.left);
 
-    // Fit page: the whole (trimmed) page fits the screen's height.
+    // Fit page: the whole page fits the screen's height.
     await page.waitForTimeout(600);
     await leaveReader(page);
     await openSettings(page);
@@ -356,6 +367,11 @@ test.describe("settings tabs", () => {
     await page.getByRole("radio", { name: "None" }).click();
     await tab(page, "General").click();
     await page.getByRole("radio", { name: "10 min" }).click();
+    await page.getByRole("switch", { name: /Text selection/ }).click();
+    await expect(page.getByRole("switch", { name: /Text selection/ })).toHaveAttribute(
+      "aria-checked",
+      "false"
+    );
 
     // PDF's reset touches the PDF tab only.
     await tab(page, "PDF").click();
@@ -364,7 +380,7 @@ test.describe("settings tabs", () => {
     await expect(page.locator("#confirm-title")).toHaveText("Reset PDF settings?");
     await page.locator("#confirm-ok").click();
     await expect(page.getByRole("radio", { name: "As printed" })).toHaveAttribute("aria-checked", "true");
-    await expect(page.getByRole("switch", { name: /Trim margins/ })).toHaveAttribute("aria-checked", "false");
+    await expect(page.getByRole("switch", { name: /Trim margins/ })).toHaveAttribute("aria-checked", "true");
     await expect(page.getByRole("radio", { name: "Fit width" })).toHaveAttribute("aria-checked", "true");
     await expect(page.getByRole("radio", { name: "Small" })).toHaveAttribute("aria-checked", "true");
     await expect(page.locator(".set-reset")).toBeDisabled();
@@ -378,6 +394,10 @@ test.describe("settings tabs", () => {
     await expect(page.locator("#confirm-title")).toHaveText("Reset all settings?");
     await page.locator("#confirm-ok").click();
     await expect(page.getByRole("radio", { name: "5 min" })).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByRole("switch", { name: /Text selection/ })).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
     await expect(page.locator(".set-reset")).toBeDisabled();
     await tab(page, "Books").click();
     await expect(page.locator(".set-theme[aria-label='Dark']")).toHaveAttribute("aria-checked", "true");
@@ -392,7 +412,8 @@ test.describe("settings tabs", () => {
           };
         })
     );
-    for (const k of ["readerPrefs", "pdfPages", "pdfView", "keepAwake"]) expect(stored?.[k]).toBeUndefined();
+    for (const k of ["readerPrefs", "pdfPages", "pdfView", "keepAwake", "textSelect"])
+      expect(stored?.[k]).toBeUndefined();
   });
 });
 
@@ -416,7 +437,7 @@ test.describe("storage", () => {
     await importBook(page, "basic.epub", "The Lamplighter");
     await importBook(page, "text.pdf", "Printed Matter");
     await openSettings(page);
-    await tab(page, "General").click();
+    await tab(page, "Storage").click();
 
     const used = page.locator("[data-storage='used']");
     await expect(page.locator(".set-storage")).toHaveAttribute("aria-busy", "false");
@@ -449,19 +470,63 @@ test.describe("storage", () => {
     await expect(keep).toContainText("Protected from clean-up");
     await expect(keep.locator(".set-badge")).toHaveText("On");
 
-    // The storage section isn't a setting: nothing to reset.
-    await expect(page.locator(".set-reset")).toBeDisabled();
+    // Storage holds no settings: nothing to reset.
+    await expect(page.locator(".set-reset")).toHaveCount(0);
   });
 
   test("a refused request says so and can be tried again", async ({ page }) => {
     await pinPersistence(page);
     await openApp(page);
     await openSettings(page);
-    await tab(page, "General").click();
+    await tab(page, "Storage").click();
     await expect(page.locator(".set-row--part[data-part='epub']")).toContainText("None");
     await expect(page.locator(".set-row--book")).toHaveCount(0);
     await page.getByRole("button", { name: "Protect" }).click();
     await expect(page.locator(".set-row[data-key='persist']")).toContainText("The browser declined");
     await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  });
+});
+
+test.describe("text selection", () => {
+  const selectable = (ch) =>
+    ch
+      .locator("p")
+      .first()
+      .evaluate((p) => {
+        const s = getComputedStyle(p);
+        return (s.userSelect || s.webkitUserSelect) !== "none";
+      });
+
+  test("on by default; off, a book's text can't be selected — in the open chapter too", async ({ page }) => {
+    await openApp(page);
+    await importBook(page, "basic.epub", "The Lamplighter");
+    await startReading(page, "The Lamplighter");
+    const ch = chapter(page);
+    await expect(ch.locator("p").first()).toBeVisible();
+    expect(await selectable(ch)).toBe(true);
+    await expect(ch.locator("#ream-reader-select")).toHaveCount(0);
+
+    await leaveReader(page);
+    await openSettings(page);
+    await tab(page, "General").click();
+    const sw = page.getByRole("switch", { name: /Text selection/ });
+    await expect(sw).toHaveAttribute("aria-checked", "true");
+    await sw.click();
+    await expect(sw).toHaveAttribute("aria-checked", "false");
+    await expect(page.locator(".set-reset")).toBeEnabled();
+
+    await page.goBack();
+    await startReading(page, "The Lamplighter");
+    await expect(ch.locator("p").first()).toBeVisible();
+    await expect.poll(() => selectable(ch)).toBe(false);
+
+    // Back on, from Settings: the text is selectable again.
+    await leaveReader(page);
+    await openSettings(page);
+    await page.getByRole("switch", { name: /Text selection/ }).click();
+    await page.goBack();
+    await startReading(page, "The Lamplighter");
+    await expect(ch.locator("p").first()).toBeVisible();
+    await expect.poll(() => selectable(ch)).toBe(true);
   });
 });

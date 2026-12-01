@@ -1,12 +1,14 @@
 // =========================================================================
 // Reading settings, applied. One set of settings for every book, kept with
-// the other UI prefs (ui.readerPrefs; the PDF page colours in ui.pdfPages and
-// the keep-awake time in ui.keepAwake) and edited on the Settings screen
+// the other UI prefs (ui.readerPrefs; the PDF page colours in ui.pdfPages,
+// the keep-awake time in ui.keepAwake and text selection in ui.textSelect)
+// and edited on the Settings screen
 // (src/settings.js) — nothing inside the reader. The CSS itself is built by
 // src/lib/reader-prefs.js; this module:
 //
 //   • injects the reading theme and the settings' overrides into each chapter
-//     document (EPUBs; a PDF only takes the page colours),
+//     document (EPUBs; a PDF only takes the page colours), text selection
+//     included,
 //   • recolours the reader's chrome (bars, background, the Ream mark) for the
 //     chosen page while reading — every other screen stays dark,
 //   • supplies the layout key saved reading spots are measured in, and
@@ -20,11 +22,12 @@ import readerThemeCss from "./reader-theme.css?raw";
 import { ui } from "./state.js";
 import {
   READER_SETTINGS, DEFAULTS, PALETTES, PDF_VIEW_DEFAULTS, normalizePrefs, prefsCss, themeCss, layoutKey, pdfPageColors,
-  normalizePdfView, isDefaultPdfView, fontFaces, withoutFaces, primaryFamily,
+  normalizePdfView, isLegacyPdfView, fontFaces, withoutFaces, primaryFamily, textSelectOn, SELECT_OFF_CSS,
 } from "./lib/reader-prefs.js";
 
 const THEME_ID = "webnovel-theme";
 const STYLE_ID = "ream-reader-prefs";
+const SELECT_ID = "ream-reader-select";
 
 // The theme CSS references fonts as `url("/fonts/...")`. That string is
 // injected into the epub iframe, whose base URL is the book's internal document
@@ -148,6 +151,8 @@ export function injectReaderPrefs(contents) {
     root.setAttribute("lang", host?.getLang?.() || "en");
   }
   writeStyle(doc, STYLE_ID, prefsCss(p));
+  // Text selection (General): off, the chapter's text can't be selected.
+  writeStyle(doc, SELECT_ID, textSelectOn(ui.textSelect) ? "" : SELECT_OFF_CSS);
 }
 
 function writeStyle(doc, id, css) {
@@ -175,7 +180,8 @@ function writeStyle(doc, id, css) {
 // matches). reader.js stores it with each spot and only restores the pixel
 // offset when it matches (otherwise the CFI alone places you).
 export function readerLayoutKey() {
-  if (isPdf) return isDefaultPdfView(pdfView()) ? "" : "pdf-view";
+  // "" for the untrimmed layout every PDF spot was first saved in.
+  if (isPdf) return isLegacyPdfView(pdfView()) ? "" : "pdf-view";
   return layoutKey(readerPrefs());
 }
 // Whether a spot's saved pixel offset can be trusted now. A PDF spot (a page
@@ -183,7 +189,7 @@ export function readerLayoutKey() {
 // and in a trimmed or refitted view, where pages can still be re-measured as
 // they're first looked at, it's left out: the page and fraction alone place you.
 export function samePixelLayout(stored) {
-  if (isPdf && !isDefaultPdfView(pdfView())) return false;
+  if (isPdf && !isLegacyPdfView(pdfView())) return false;
   return (stored || "") === readerLayoutKey();
 }
 

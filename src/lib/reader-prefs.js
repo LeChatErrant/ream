@@ -148,6 +148,16 @@ export function layoutKey(prefs) {
 // ---- Keep the screen awake -------------------------------------------------
 // How long the screen stays on after the last scroll or tap while reading
 // (src/device.js). Kept with the other UI prefs as ui.keepAwake.
+// ---- Text selection (General) ---------------------------------------------
+// Press and hold selects text in a book (the browser's own selection) — on by
+// default, kept as ui.textSelect "off" when switched off. Off, the chapter's
+// text can't be selected and a long press brings up nothing, so a stray hold
+// while reading never leaves a selection behind. PDFs are drawn as images:
+// there is no text to select either way.
+export const textSelectOn = (v) => v !== "off";
+export const SELECT_OFF_CSS =
+  "html, body, body * { -webkit-user-select: none !important; user-select: none !important; -webkit-touch-callout: none !important; }";
+
 export const AWAKE = ["2", "5", "10", "always"];
 export const DEFAULT_AWAKE = "5";
 export const normalizeAwake = (v) => (AWAKE.includes(String(v)) ? String(v) : DEFAULT_AWAKE);
@@ -419,8 +429,8 @@ function colorCss(c) {
 }
 
 // ---- How a PDF's pages are laid out ----------------------------------------
-// Kept with the other UI prefs as ui.pdfView (undefined at the defaults, which
-// are exactly how PDFs always read): trim each page's blank margins, the
+// Kept with the other UI prefs as ui.pdfView (undefined at the defaults):
+// trim each page's blank margins, the
 // "fitted" scale a page opens at (and that zoom 1, a double tap back out and
 // the 0 key return to), and the space around the pages. src/pdf.js lays the
 // pages out from it; the page colours stay in ui.pdfPages.
@@ -433,13 +443,17 @@ export const PDF_GAPS = {
   small: { gap: 10, top: 8, side: [6, 24] },
   large: { gap: 28, top: 20, side: [14, 40] },
 };
-export const PDF_VIEW_DEFAULTS = Object.freeze({ trim: false, fit: "width", gap: "small" });
+// Trimmed margins are Ream's default (since v0.1.189); the untrimmed layout
+// PDFs always had before is PDF_LEGACY_VIEW, the one saved pixel offsets were
+// measured in.
+export const PDF_VIEW_DEFAULTS = Object.freeze({ trim: true, fit: "width", gap: "small" });
+export const PDF_LEGACY_VIEW = Object.freeze({ trim: false, fit: "width", gap: "small" });
 
 export function normalizePdfView(raw) {
   const v = raw && typeof raw === "object" ? raw : {};
   const D = PDF_VIEW_DEFAULTS;
   return {
-    trim: v.trim === true,
+    trim: typeof v.trim === "boolean" ? v.trim : D.trim,
     fit: PDF_FITS.includes(v.fit) ? v.fit : D.fit,
     gap: Object.hasOwn(PDF_GAPS, v.gap) ? v.gap : D.gap,
   };
@@ -447,4 +461,9 @@ export function normalizePdfView(raw) {
 export const isDefaultPdfView = (v) => {
   const n = normalizePdfView(v);
   return Object.keys(PDF_VIEW_DEFAULTS).every((k) => n[k] === PDF_VIEW_DEFAULTS[k]);
+};
+/** The untrimmed layout PDFs had before any of these settings. */
+export const isLegacyPdfView = (v) => {
+  const n = normalizePdfView(v);
+  return Object.keys(PDF_LEGACY_VIEW).every((k) => n[k] === PDF_LEGACY_VIEW[k]);
 };

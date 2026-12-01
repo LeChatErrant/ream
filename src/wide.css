@@ -562,6 +562,7 @@
   .set-content { padding: 0 28px; }
   .set-fonts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .set-preview { flex: 1; height: auto; padding: 28px 32px; border: 0; border-left: 1px solid var(--border); }
-  /* General has no preview: one centred column. */
-  .set-body[data-tab="general"] .set-list { flex: 1; }
+  /* General and Storage have no preview: one centred column. */
+  .set-body[data-tab="general"] .set-list,
+  .set-body[data-tab="storage"] .set-list { flex: 1; }
 }

@@ -2772,10 +2772,10 @@ button.st-cal__day { cursor: pointer; -webkit-tap-highlight-color: transparent; 
   .set-tab:not(.is-on):hover { background: var(--row-current); color: var(--text-secondary); }
 }
 .set-tab:focus-visible { outline: 2px solid var(--text-muted); outline-offset: 2px; }
-/* Each tab shows its own preview; General has none (the list gets it all). */
+/* Each tab shows its own preview; General and Storage have none (the list
+   gets it all). */
 .set-body:not([data-tab="books"]) .set-preview--books,
-.set-body:not([data-tab="pdf"]) .set-preview--pdf,
-.set-body[data-tab="general"] .set-preview { display: none; }
+.set-body:not([data-tab="pdf"]) .set-preview--pdf { display: none; }
 
 /* The preview: the reader's page at real size, a window onto its top — laid
    on a darker ground as a card of its own, so it never reads as part of the

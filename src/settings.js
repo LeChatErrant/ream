@@ -1,18 +1,19 @@
 // =========================================================================
-// SETTINGS screen — reached from the Library header. Three tabs under the
-// bar: Books (Theme · Text · Page), PDF (page colours, trim, fit, spacing)
-// and General (app-wide: the screen's keep-awake, and what the library takes
-// up on the device). Books and PDF each pin a
+// SETTINGS screen — reached from the Library header. Four tabs under the
+// bar: Books (Theme · Text · Page), PDF (page colours, trim, fit, spacing),
+// General (app-wide: the screen's keep-awake, text selection) and Storage
+// (what Ream takes up on the device — no settings). Books and PDF each pin a
 // live preview at the top (beside the list on a desktop) while the list
-// scrolls; General is the list alone. Each tab ends with its own reset to
-// Ream's defaults (General's resets every tab), confirmed first.
+// scrolls; General and Storage are the list alone. Each settings tab ends
+// with its own reset to Ream's defaults (General's resets every tab),
+// confirmed first.
 //
 // Everything here is global (one look for every book), kept with the other
 // UI prefs: ui.readerPrefs (the page — src/lib/reader-prefs.js builds its
 // CSS), ui.pdfPages (the PDF page colours, the same setting as the reader
 // drawer's "Dark pages" switch), ui.pdfView (how PDF pages are laid out —
-// src/pdf.js) and ui.keepAwake (src/device.js). General's Storage section
-// is no setting: it measures every part of what Ream keeps (src/storage.js —
+// src/pdf.js), ui.keepAwake (src/device.js) and ui.textSelect
+// (src/readerprefs.js). The Storage tab is no setting: it measures every part of what Ream keeps (src/storage.js —
 // books, covers, progress, stats, proofreading, settings, the offline app,
 // and the browser's own overhead) and reads persistence (src/device.js)
 // afresh each time the tab is shown, and offers to ask for persistence when
@@ -31,7 +32,7 @@ import { el, h } from "./dom.js";
 import { ui, saveUi, books } from "./state.js";
 import { go } from "./router.js";
 import {
-  READER_SETTINGS, THEMES, FONTS, SIZES, SPACINGS, PALETTES, AWAKE, DEFAULT_AWAKE, PDF_GAPS,
+  READER_SETTINGS, THEMES, FONTS, SIZES, SPACINGS, PALETTES, AWAKE, DEFAULT_AWAKE, PDF_GAPS, textSelectOn,
   normalizePrefs, normalizeAwake, normalizePdfView, isDefault, isDefaultPdfView, stepSize, prefsCss, themeCss,
 } from "./lib/reader-prefs.js";
 import { PDF_CHAPTERS_VERSION } from "./lib/pdf.js";
@@ -59,6 +60,7 @@ const TABS = [
   { id: "books", label: "Books" },
   { id: "pdf", label: "PDF" },
   { id: "general", label: "General" },
+  { id: "storage", label: "Storage" },
 ];
 const TAB_KEY = "ream.settingsTab";
 let tab = (() => {
@@ -93,7 +95,9 @@ const READER_WIDE = matchMedia("(min-width: 768px)");
 
 // ---- State ----------------------------------------------------------------
 const awake = () => normalizeAwake(ui.keepAwake);
-const allDefault = () => isDefault(readerPrefs()) && !pdfThemed() && isDefaultPdfView(pdfView()) && awake() === DEFAULT_AWAKE;
+const selectOn = () => textSelectOn(ui.textSelect);
+const generalDefault = () => awake() === DEFAULT_AWAKE && selectOn();
+const allDefault = () => isDefault(readerPrefs()) && !pdfThemed() && isDefaultPdfView(pdfView()) && generalDefault();
 
 function setPrefs(change) {
   const next = normalizePrefs({ ...readerPrefs(), ...change });
@@ -110,11 +114,11 @@ function setPdfView(change) {
   changed();
 }
 // Each tab's stored settings, and whether it is at Ream's defaults.
-const TAB_KEYS = { books: ["readerPrefs"], pdf: ["pdfPages", "pdfView"], general: ["keepAwake"] };
+const TAB_KEYS = { books: ["readerPrefs"], pdf: ["pdfPages", "pdfView"], general: ["keepAwake", "textSelect"] };
 const tabIsDefault = {
   books: () => isDefault(readerPrefs()),
   pdf: () => !pdfThemed() && isDefaultPdfView(pdfView()),
-  general: () => awake() === DEFAULT_AWAKE,
+  general: () => generalDefault(),
 };
 // Resetting: each tab's list ends with its own "Reset … to Ream defaults"
 // (General's resets everything — it is the app-wide tab), confirmed first.
@@ -136,7 +140,7 @@ const RESETS = {
   general: {
     label: "Reset all settings to Ream defaults",
     title: "Reset all settings?",
-    body: "Everything in Books, PDF and General goes back to Ream’s defaults.",
+    body: "Everything in Books, PDF and General goes back to Ream’s defaults. Storage is left as it is.",
     keys: Object.values(TAB_KEYS).flat(),
     isDefault: () => allDefault(),
   },
@@ -275,7 +279,7 @@ function showTab(id, { focus = true } = {}) {
   body.setAttribute("aria-labelledby", `set-tab-${id}`);
   paintPreview();
   if (id === "pdf") mountPdfPreview();
-  if (id === "general") refreshStorage();
+  if (id === "storage") refreshStorage();
   renderList();
   list.scrollTop = 0;
 }
@@ -388,7 +392,13 @@ function renderList() {
   const scroll = list.scrollTop;
   const focusKey = list.contains(document.activeElement) ? document.activeElement.dataset.key : null;
   list.replaceChildren(
-    h("div", { class: "set-content" }, ...(tab === "pdf" ? pdfSections() : tab === "general" ? generalSections() : bookSections()), resetRow())
+    h(
+      "div",
+      { class: "set-content" },
+      ...(tab === "pdf" ? pdfSections() : tab === "general" ? generalSections() : tab === "storage" ? storageSections() : bookSections()),
+      // Storage holds no settings: nothing to reset.
+      RESETS[tab] ? resetRow() : null
+    )
   );
   list.scrollTop = scroll;
   if (focusKey) {
@@ -619,13 +629,13 @@ async function refreshStorage() {
   ]);
   if (run !== measuring) return;
   Object.assign(store, { usage, persisted });
-  if (tab === "general") renderList();
+  if (tab === "storage") renderList();
 }
 async function askPersist() {
   const ok = await requestPersistentStorage();
   store.persisted = ok || (await storagePersisted()) === true;
   store.refused = !store.persisted;
-  if (tab === "general") renderList();
+  if (tab === "storage") renderList();
 }
 const installed = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 const size = (n) => formatBytes(n) || "—";
@@ -761,7 +771,7 @@ function storageSections() {
 function generalSections() {
   return [
     section(
-      "Screen",
+      "Reader",
       h(
         "div",
         { class: "set-card" },
@@ -770,10 +780,14 @@ function generalSections() {
           { class: "set-row set-row--stack" },
           rowHead("Keep the screen awake", "While reading, after your last scroll or tap."),
           seg("Keep the screen awake", "awake", AWAKE.map((k) => [k, AWAKE_LABEL[k], AWAKE_LABEL[k]]), awake(), (v) => setUi("keepAwake", v === DEFAULT_AWAKE ? undefined : v))
-        )
+        ),
+        toggle("Text selection", "select", selectOn(), () => setUi("textSelect", selectOn() ? "off" : undefined), {
+          hint: selectOn()
+            ? "Press and hold a word in a book to select it."
+            : "Off: a long press on a book’s text does nothing, so nothing gets selected by accident.",
+        })
       )
     ),
-    ...storageSections(),
   ];
 }
 

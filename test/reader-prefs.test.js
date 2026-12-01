@@ -13,6 +13,9 @@ import {
   themeCss,
   layoutKey,
   normalizeAwake,
+  isLegacyPdfView,
+  textSelectOn,
+  SELECT_OFF_CSS,
   awakeMs,
   pdfPageColors,
   PDF_VIEW_DEFAULTS,
@@ -295,11 +298,21 @@ describe("keep the screen awake", () => {
 });
 
 describe("reader prefs: the PDF page view", () => {
-  it("defaults to how PDFs always read: untrimmed, fit width, today's gutter", () => {
+  it("defaults to trimmed margins, fit width, the original gutter", () => {
     expect(normalizePdfView(undefined)).toEqual(PDF_VIEW_DEFAULTS);
-    expect(PDF_VIEW_DEFAULTS).toEqual({ trim: false, fit: "width", gap: "small" });
+    expect(PDF_VIEW_DEFAULTS).toEqual({ trim: true, fit: "width", gap: "small" });
     expect(PDF_GAPS.small).toEqual({ gap: 10, top: 8, side: [6, 24] });
     expect(isDefaultPdfView(undefined)).toBe(true);
+    // The untrimmed layout PDFs first had — the one saved offsets were measured in.
+    expect(isLegacyPdfView(undefined)).toBe(false);
+    expect(isLegacyPdfView({ trim: false })).toBe(true);
+    expect(isLegacyPdfView({ trim: false, gap: "large" })).toBe(false);
+  });
+
+  it("keeps a stored choice to leave the margins", () => {
+    expect(normalizePdfView({ trim: false }).trim).toBe(false);
+    expect(isDefaultPdfView({ trim: false })).toBe(false);
+    expect(normalizePdfView({ gap: "large" }).trim).toBe(true);
   });
 
   it("cleans a stored view: anything unknown falls back", () => {
@@ -355,5 +368,18 @@ describe("reader prefs: the theme's faces", () => {
     expect(out.replace(/\s+/g, "")).toBe(
       THEME.replace(/@font-face\s*\{[^}]*Spectral[^}]*\}/g, "").replace(/\s+/g, "")
     );
+  });
+});
+
+describe("reader prefs: text selection", () => {
+  it("is on unless switched off", () => {
+    expect(textSelectOn(undefined)).toBe(true);
+    expect(textSelectOn("junk")).toBe(true);
+    expect(textSelectOn("off")).toBe(false);
+  });
+  it("off, nothing in the chapter can be selected or long-pressed", () => {
+    expect(SELECT_OFF_CSS).toContain("user-select: none !important");
+    expect(SELECT_OFF_CSS).toContain("-webkit-user-select: none !important");
+    expect(SELECT_OFF_CSS).toContain("-webkit-touch-callout: none !important");
   });
 });
