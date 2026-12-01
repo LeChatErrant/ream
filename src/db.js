@@ -53,3 +53,19 @@ export const dbDelete = (store, key) => tx(store, "readwrite", (os) => os.delete
 export const kvGet = (key) => tx("kv", "readonly", (os) => os.get(key));
 export const kvSet = (key, value) => tx("kv", "readwrite", (os) => os.put(value, key));
 export const kvDelete = (key) => tx("kv", "readwrite", (os) => os.delete(key));
+// Every [key, value] of a store (for the kv store, whose keys aren't in its values).
+export const dbEntries = (store) =>
+  openDB().then(
+    (db) =>
+      new Promise((resolve, reject) => {
+        const out = [];
+        const req = db.transaction(store, "readonly").objectStore(store).openCursor();
+        req.onsuccess = () => {
+          const c = req.result;
+          if (!c) return resolve(out);
+          out.push([c.key, c.value]);
+          c.continue();
+        };
+        req.onerror = () => reject(req.error);
+      })
+  );

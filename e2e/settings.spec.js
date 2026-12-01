@@ -421,10 +421,20 @@ test.describe("storage", () => {
     const used = page.locator("[data-storage='used']");
     await expect(page.locator(".set-storage")).toHaveAttribute("aria-busy", "false");
     await expect(used).toHaveText(/^\d+(\.\d)? (KB|MB|GB)$/);
-    await expect(page.locator(".set-storage .set-row__hint")).toHaveText("1 book · 1 PDF");
-    await expect(page.locator(".set-legend__item[data-part='books']")).toContainText("Books");
-    await expect(page.locator(".set-legend__item[data-part='pdfs']")).toContainText("PDFs");
+    await expect(page.locator(".set-legend__item[data-group='library']")).toContainText("Library");
     await expect(page.locator(".set-meter__seg").first()).toBeVisible();
+
+    // Every part, with what it holds: the books, and the reading done (the
+    // settings changed, the progress made).
+    const part = (key) => page.locator(`.set-row--part[data-part='${key}']`);
+    await expect(part("epub")).toContainText("1 EPUB");
+    await expect(part("pdf")).toContainText("1 PDF");
+    await expect(part("epub").locator(".set-row__value")).toHaveText(/\d+(\.\d)? (KB|MB)/);
+    await expect(part("details").locator(".set-row__value")).toHaveText(/\d+ KB/);
+    for (const key of ["covers", "progress", "stats", "proof", "settings", "offline"])
+      await expect(part(key)).toHaveCount(1);
+    await expect(part("proof")).toContainText("None");
+    await expect(page.locator(".set-row--group[data-group='browser']")).toContainText("Browser overhead");
 
     // Both books, largest first, each with its size.
     const rows = page.locator(".set-row--book");
@@ -448,7 +458,7 @@ test.describe("storage", () => {
     await openApp(page);
     await openSettings(page);
     await tab(page, "General").click();
-    await expect(page.locator(".set-storage .set-row__hint")).toHaveText("No books yet");
+    await expect(page.locator(".set-row--part[data-part='epub']")).toContainText("None");
     await expect(page.locator(".set-row--book")).toHaveCount(0);
     await page.getByRole("button", { name: "Protect" }).click();
     await expect(page.locator(".set-row[data-key='persist']")).toContainText("The browser declined");

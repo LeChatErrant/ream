@@ -12,9 +12,11 @@
 // CSS), ui.pdfPages (the PDF page colours, the same setting as the reader
 // drawer's "Dark pages" switch), ui.pdfView (how PDF pages are laid out —
 // src/pdf.js) and ui.keepAwake (src/device.js). General's Storage section
-// is no setting: it reads the browser's storage estimate and persistence
-// (src/device.js) afresh each time the tab is shown (src/lib/storage.js does
-// the sums), and offers to ask for persistence when it isn't granted.
+// is no setting: it measures every part of what Ream keeps (src/storage.js —
+// books, covers, progress, stats, proofreading, settings, the offline app,
+// and the browser's own overhead) and reads persistence (src/device.js)
+// afresh each time the tab is shown, and offers to ask for persistence when
+// it isn't granted.
 //
 // The Books preview renders exactly like the reader: a sample passage in an
 // iframe styled with the real reader-theme.css plus the settings' generated
@@ -36,8 +38,9 @@ import { PDF_CHAPTERS_VERSION } from "./lib/pdf.js";
 import { makeSamplePdf } from "./lib/sample-pdf.js";
 import { markSvg, MARK_W, MARK_H } from "./lib/ream-mark.js";
 import { showConfirmSheet } from "./sheets.js";
-import { storageEstimate, storagePersisted, requestPersistentStorage } from "./device.js";
-import { storageBreakdown, partShares } from "./lib/storage.js";
+import { storagePersisted, requestPersistentStorage } from "./device.js";
+import { measureStorage } from "./storage.js";
+import { largestBooks, partShares } from "./lib/storage.js";
 import { formatBytes } from "./lib/format.js";
 import { READER_THEME_CSS, readerPrefs, pdfThemed, pdfColors, pdfView, restyleReader } from "./readerprefs.js";
 
@@ -272,7 +275,7 @@ function showTab(id, { focus = true } = {}) {
   body.setAttribute("aria-labelledby", `set-tab-${id}`);
   paintPreview();
   if (id === "pdf") mountPdfPreview();
-  if (id === "general") measureStorage();
+  if (id === "general") refreshStorage();
   renderList();
   list.scrollTop = 0;
 }
@@ -603,16 +606,19 @@ function pdfSections() {
 }
 
 // ---- Storage ----------------------------------------------------------------
-// Measured each time General is shown: the browser's estimate (undefined while
-// it is on its way, null when the browser has none) and whether the storage is
+// Measured each time General is shown (src/storage.js): every part of what
+// Ream keeps (undefined while it is on its way) and whether the storage is
 // persistent (null: the browser can't say). `refused`: we asked and it said no.
-const store = { estimate: undefined, persisted: null, refused: false };
+const store = { usage: undefined, persisted: null, refused: false };
 let measuring = 0;
-async function measureStorage() {
+async function refreshStorage() {
   const run = ++measuring;
-  const [estimate, persisted] = await Promise.all([storageEstimate(), storagePersisted()]);
+  const [usage, persisted] = await Promise.all([
+    measureStorage().catch((err) => (console.warn("Storage:", err), null)),
+    storagePersisted(),
+  ]);
   if (run !== measuring) return;
-  Object.assign(store, { estimate, persisted });
+  Object.assign(store, { usage, persisted });
   if (tab === "general") renderList();
 }
 async function askPersist() {
@@ -621,15 +627,15 @@ async function askPersist() {
   store.refused = !store.persisted;
   if (tab === "general") renderList();
 }
-const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 const installed = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const size = (n) => formatBytes(n) || "—";
 
 function storageSections() {
-  const loading = store.estimate === undefined;
-  const s = storageBreakdown(store.estimate, books);
-  const shares = partShares(s.parts, s.used);
-  const shown = s.parts.filter((p) => p.bytes > 0);
-  const what = [s.counts.books && plural(s.counts.books, "book"), s.counts.pdfs && plural(s.counts.pdfs, "PDF")].filter(Boolean).join(" · ") || "No books yet";
+  const u = store.usage;
+  const loading = u === undefined;
+  const groups = u?.groups || [];
+  const shares = partShares(groups, u?.used || 0);
+  const shown = groups.filter((g) => g.bytes > 0);
 
   const meter = h(
     "div",
@@ -637,31 +643,72 @@ function storageSections() {
     h(
       "div",
       { class: "set-storage__head" },
-      h("span", { class: "set-storage__used", "data-storage": "used" }, loading ? "…" : formatBytes(s.used) || "0 KB"),
-      h("span", { class: "set-storage__of", "data-storage": "free" }, loading ? "Measuring…" : s.free != null ? `used · ${formatBytes(s.free)} free` : "used")
+      h("span", { class: "set-storage__used", "data-storage": "used" }, loading ? "…" : u ? formatBytes(u.used) || "0 KB" : "—"),
+      h(
+        "span",
+        { class: "set-storage__of", "data-storage": "free" },
+        loading ? "Measuring…" : !u ? "Couldn’t be measured" : u.free != null ? `used · ${formatBytes(u.free)} free` : "used"
+      )
     ),
-    h("span", { class: "set-row__hint" }, what),
     h(
       "div",
-      { class: "set-meter", role: "img", "aria-label": shown.map((p) => `${p.label} ${formatBytes(p.bytes)}`).join(", ") || "Nothing stored" },
-      s.parts.map((p, i) => (shares[i] ? h("span", { class: `set-meter__seg set-meter__seg--${p.key}`, style: `flex-grow:${shares[i]}` }) : null))
+      { class: "set-meter", role: "img", "aria-label": shown.map((g) => `${g.label} ${size(g.bytes)}`).join(", ") || "Nothing stored" },
+      groups.map((g, i) => (shares[i] ? h("span", { class: `set-meter__seg set-meter__seg--${g.key}`, style: `flex-grow:${shares[i]}` }) : null))
     ),
     shown.length
       ? h(
           "ul",
           { class: "set-legend" },
-          shown.map((p) =>
+          shown.map((g) =>
             h(
               "li",
-              { class: "set-legend__item", "data-part": p.key },
-              h("span", { class: `set-legend__dot set-meter__seg--${p.key}`, "aria-hidden": "true" }),
-              h("span", { class: "set-legend__label" }, p.label),
-              h("span", { class: "set-legend__size" }, formatBytes(p.bytes))
+              { class: "set-legend__item", "data-group": g.key },
+              h("span", { class: `set-legend__dot set-meter__seg--${g.key}`, "aria-hidden": "true" }),
+              h("span", { class: "set-legend__label" }, g.label),
+              h("span", { class: "set-legend__size" }, size(g.bytes))
             )
           )
         )
       : null
   );
+
+  // Every part, under its group: the group's total, then each part with what
+  // it holds.
+  const detail = groups.length
+    ? section(
+        "What’s stored",
+        h(
+          "div",
+          { class: "set-card set-parts" },
+          groups.flatMap((g) => [
+            h(
+              "div",
+              { class: "set-row set-row--group", "data-group": g.key },
+              h(
+                "div",
+                { class: "set-row__head" },
+                h(
+                  "span",
+                  { class: "set-row__label" },
+                  h("span", { class: `set-legend__dot set-meter__seg--${g.key}`, "aria-hidden": "true" }),
+                  g.label
+                ),
+                g.hint ? h("span", { class: "set-row__hint" }, g.hint) : null
+              ),
+              h("span", { class: "set-row__value" }, size(g.bytes))
+            ),
+            ...g.items.map((i) =>
+              h(
+                "div",
+                { class: "set-row set-row--part", "data-part": i.key },
+                rowHead(i.label, i.hint),
+                h("span", { class: "set-row__value" }, size(i.bytes))
+              )
+            ),
+          ])
+        )
+      )
+    : null;
 
   // Persistence: granted, not (with a way to ask), or unknown (no row).
   let keep = null;
@@ -686,15 +733,16 @@ function storageSections() {
     );
   }
 
-  const out = [section("Storage", h("div", { class: "set-card" }, meter, keep))];
-  if (s.largest.length > 1) {
+  const largest = largestBooks(books);
+  const out = [section("Storage", h("div", { class: "set-card" }, meter, keep)), detail];
+  if (largest.length > 1) {
     out.push(
       section(
         "Largest books",
         h(
           "div",
           { class: "set-card" },
-          s.largest.map((b) =>
+          largest.map((b) =>
             h(
               "div",
               { class: "set-row set-row--book", "data-book": b.id },

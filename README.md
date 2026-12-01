@@ -54,11 +54,15 @@ Everything runs locally in the browser — no book ever leaves your device.
       zoom is kept per book as before
     - **Space between pages** — none, small (the original) or large
   - **General** — app-wide: keep the screen awake for 2, 5 or 10 minutes
-    after the last scroll or tap, or always; and **Storage** — what the
-    library takes up (used and free, a bar split into books, PDFs, covers and
-    the rest), whether the browser has made it safe from clean-up (with a
-    *Protect* button to ask when it hasn't), and the five largest books
-    (`src/lib/storage.js`)
+    after the last scroll or tap, or always; and **Storage** — used and free,
+    with a bar of the four groups, and *What's stored*: every part measured on
+    its own — **Library** (EPUBs, PDFs, covers, book details), **Your
+    reading** (progress, reading stats, proofreading, settings & app state),
+    **Ream app** (the offline files in the service worker's cache) and the
+    **Browser overhead** (what the browser's estimate holds beyond all that);
+    whether the browser has made it safe from clean-up (with a *Protect*
+    button to ask when it hasn't); and the five largest books
+    (`src/storage.js` reads every store, `src/lib/storage.js` does the sums)
 
   Each tab ends with its own **Reset … to Ream defaults** (General's resets
   every tab), confirmed first.
@@ -196,6 +200,7 @@ one concern:
 - `src/reader.js` — reading surface, drawer, resume, chapter-nav injection
 - `src/readbar.js` — the phone's auto-hiding bottom bar (chapter steps, top / end)
 - `src/settings.js` — the Settings screen (from the Library): its tabs and live previews
+- `src/storage.js` — measures what Ream keeps on the device, part by part (Settings → General)
 - `src/readerprefs.js` — the reading settings applied to the reader: theme +
   override CSS per chapter, the reading face loaded once for every chapter,
   chrome colours, layout key, keeping your place
