@@ -1141,11 +1141,7 @@ function generalSections() {
       h(
         "div",
         { class: "set-card" },
-        toggle("Developer mode", "dev", devShown(), () => setUi("dev", devShown() ? undefined : "on"), {
-          hint: devShown()
-            ? "The stats screens end with the data they're drawn from: every stored row, to the second."
-            : "Tools for checking what Ream stores.",
-        })
+        toggle("Developer mode", "dev", devShown(), () => setUi("dev", devShown() ? undefined : "on"))
       )
     ),
   ];
