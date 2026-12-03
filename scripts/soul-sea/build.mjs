@@ -235,7 +235,10 @@ for (const e of tl.events) {
       if (sheets[e.to].length) carried.push({ runes: e.to, at: e.at, ref: e.ref, paras: sheets[e.to].flatMap((x) => x.unit), carried: true })
       continue
     }
-    const cur = [...(sheets[e.runes] ?? [])]
+    // Lines the book stops printing ("drop": Nightmare's counters, 1367 — its Ability
+    // tallies the nightmares instead) leave the sheet instead of staying from older ones.
+    const gone = new Set((e.drop ?? []).map((l) => l.toLowerCase()))
+    const cur = (sheets[e.runes] ?? []).filter((x) => ![...x.keys].some((k) => gone.has(k.replace(/^shadow /, ''))))
     e.own = e.paras // the lines this sheet prints itself, before the earlier ones join
     const seen = {}
     let last = -1

@@ -440,7 +440,8 @@
     {
       "at": "1367:2",
       "runes": "nightmare",
-      "to": "1367:28"
+      "to": "1367:28",
+      "drop": ["Dormant Nightmares", "Nightmares required"]
     },
     {
       "at": "1464:0",

@@ -453,7 +453,11 @@ function buildSheet(e, texts, x) {
   // Rank before Class, however the story told them.
   const stated = x.facts || {};
   const order = (k) => ["Rank", "Class"].indexOf(k) + 1 || 3;
+  // A Rank the story gives since the sheet makes its fragment count one of the old
+  // Rank's (Nightmare, Transcendent at 1661): it goes, as with an evolution.
+  const newRank = "Rank" in stated && sh.f.some(([k, v]) => k === "Rank" && v !== stated.Rank);
   const facts = sh.f
+    .filter(([k]) => !(newRank && k === "Fragments"))
     .map(([k, v]) => [k, k in stated ? stated[k] : v])
     .concat(Object.entries(stated).filter(([k]) => !sh.f.some(([j]) => j === k)).sort(([a], [b]) => order(a) - order(b)));
   if (facts.length)
