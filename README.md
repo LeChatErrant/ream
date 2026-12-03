@@ -58,7 +58,8 @@ Everything runs locally in the browser — no book ever leaves your device.
     default) — off, a long press on a book's text selects nothing (PDF pages
     are drawn as images, so there is no text to select either way); and
     **Show reading stats** (tagged Beta, off by default) — the Library's
-    "This week" strip, the card on each book's page and the stats screens
+    "This week" strip, the card on each book's page and the stats screens;
+    once on, **Stats screen** picks **V1** or **V2** (see Reading stats)
   - **Storage** — no settings. First **Backup**: when the last one was made
     (*Due* after two weeks — the Library footer then reminds you too), a
     **Full backup** (books, covers and all your reading in one `.zip`; the
@@ -112,6 +113,14 @@ Everything runs locally in the browser — no book ever leaves your device.
   Time counts while you scroll or tap and pauses after 3 idle minutes; days
   turn at 4 AM. Reading from before stats existed (Aug 24 – Nov 24, 2026) was
   backfilled once from your progress (`src/stats.js`, `src/statsview.js`).
+  **V2** (`src/statsview2.js`, picked in Settings) asks two questions instead:
+  how much you read in a given day / week / month / year (‹ › to step back;
+  a day is shown hour by hour, and a tapped calendar day opens there), and how
+  much you read on average — a day, a week, a month — over a window you pick
+  (4 weeks, 12 weeks, 6 months, a year, all). The average counts every
+  calendar day up to yesterday, days not read included; windows longer than
+  your history are greyed out until it's long enough. It is also the dashed
+  line and the "more / less than your average" line of the first question.
   While the switch is off the screens are hidden but the tracking keeps
   recording, so switching it on shows everything read so far
   (`src/lib/features.js`)

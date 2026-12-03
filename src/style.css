@@ -2593,6 +2593,12 @@ html { -webkit-tap-highlight-color: transparent; }
 .st-bars__labels > span.is-picked { color: var(--text-primary); font-weight: 600; }
 .st-bars__labels > span.is-picked::after { content: ""; display: block; width: 4px; height: 4px; margin: 3px auto 0; border-radius: 50%; background: var(--text-primary); }
 .st-bars__stub.is-future { height: 0; border-top: 2px dotted var(--track); background: none; }
+/* Stats v2: the average's five windows, and the day the heatmap opens */
+.st-tabs--5 { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: 0; }
+.st-tabs--5 .st-tab { height: 30px; font-size: 12.5px; }
+.st-tab:disabled { opacity: 0.4; cursor: default; }
+.st-avgpanel .st-tiles { margin-top: 12px; }
+.st-hero--v2 { scroll-margin-top: 64px; }
 .st-divider { display: flex; align-items: center; gap: 12px; margin: 38px 0 -6px; font: 400 11px var(--font-ui); color: var(--text-muted2); }
 .st-divider::before, .st-divider::after { content: ""; flex: 1; height: 1px; background: var(--border-2f); }
 

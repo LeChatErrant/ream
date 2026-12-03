@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { statsOn } from "../src/lib/features.js";
+import { statsOn, statsVersion } from "../src/lib/features.js";
 
 describe("beta features: reading stats", () => {
   it("is off unless switched on", () => {
@@ -7,5 +7,11 @@ describe("beta features: reading stats", () => {
     expect(statsOn("junk")).toBe(false);
     expect(statsOn(true)).toBe(false);
     expect(statsOn("on")).toBe(true);
+    expect(statsOn("v2")).toBe(true);
+  });
+  it("shows the first version unless the second is picked", () => {
+    expect(statsVersion("on")).toBe(1);
+    expect(statsVersion(undefined)).toBe(1);
+    expect(statsVersion("v2")).toBe(2);
   });
 });

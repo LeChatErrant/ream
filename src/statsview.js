@@ -8,7 +8,7 @@
 // is the average of your last full weeks (or months).
 // =========================================================================
 import { el, h, svg, ICON, coverNode, progressBar } from "./dom.js";
-import { books, progressMap, bookById, seriesById } from "./state.js";
+import { books, progressMap, bookById, seriesById, ui } from "./state.js";
 import { chapterCount, readableChapters, baseHref, chapterDisplay, chapterOrdinalFor } from "./lib/chapters.js";
 import { formatCompactNumber } from "./lib/format.js";
 import { ensureWordCount, hasCurrentWordCount } from "./lib/wordcount.js";
@@ -16,6 +16,8 @@ import { readingDay, dayKey, addDays, daysBetween, weekStart, dayDate, formatDur
 import { statRows, needsCounting, paceFor, trackedPace, hasAnyStats, flushStats } from "./stats.js";
 import { displayTitle, bookPercent, seriesVolumes, seriesPercent, currentVolume, absChapterNum, volumeNumber, wordsRead, bookIsStarted, volumeChapterOffset } from "./reading.js";
 import { go } from "./router.js";
+import { statsVersion } from "./lib/features.js";
+import { renderOverall2, renderBook2, resetStats2 } from "./statsview2.js";
 
 const MIN_DAY_MS = 60 * 1000; // a day counts as "read" from a minute on
 const RECENT_DAYS = 14; // what finish dates project with
@@ -258,6 +260,7 @@ export function renderStats(kind, id, { keep = false } = {}) {
   if (!keep) {
     period = "week";
     offset = 0;
+    resetStats2();
   }
   shown = { kind, id };
   flushStats(); // the reader may have just closed — show its last minutes
@@ -284,8 +287,10 @@ export function renderStats(kind, id, { keep = false } = {}) {
     return;
   }
 
-  if (scope.kind === "all") renderOverall(content, scope);
-  else renderBook(content, scope);
+  // Settings → General picks the version (src/lib/features.js).
+  const v2 = statsVersion(ui.stats) === 2;
+  if (scope.kind === "all") (v2 ? renderOverall2 : renderOverall)(content, scope);
+  else (v2 ? renderBook2 : renderBook)(content, scope);
   root.scrollTop = keep ? scroll : 0;
 }
 
@@ -361,11 +366,8 @@ function bookModel(scope) {
   return { ids, rows, days, t, today: day, pace, measured, pos, leftMs, rate, finishIn };
 }
 
-function renderBook(content, scope) {
-  const m = bookModel(scope);
-  const { t, today: day } = m;
-
-  // Header — cover, title, where you are.
+// Header — cover, title, where you are.
+function bookHeader(scope) {
   let where;
   let pct;
   if (scope.kind === "series") {
@@ -380,7 +382,7 @@ function renderBook(content, scope) {
     pct = bookPercent(b);
     where = p ? `Chapter ${fmtN(absChapterNum(b, p))} of ${fmtN(chapterCount(b))} · ${pct}%` : "Not started";
   }
-  content.append(
+  return (
     h(
       "div",
       { class: "st-book" },
@@ -388,6 +390,12 @@ function renderBook(content, scope) {
       h("div", { class: "st-book__text" }, h("div", { class: "st-book__title" }, scope.title), h("div", { class: "st-book__where" }, where), progressBar(pct, "card"))
     )
   );
+}
+
+function renderBook(content, scope) {
+  const m = bookModel(scope);
+  const { t, today: day } = m;
+  content.append(bookHeader(scope));
 
   if (!t.ms) {
     content.append(h("p", { class: "st-empty" }, "Nothing read yet. Your reading time shows up here once you start."));
@@ -913,7 +921,10 @@ function youSection(days, rows, day, uw) {
 // begin with, then whichever day is tapped. Shades follow your own days — the
 // quarters of your range — so a long day stands out from a usual one however
 // much you read.
-function heatmapSection(days, day, firstDay, detail) {
+//
+// With `onPick` (stats v2), a tapped day is handed to onPick(day) instead of
+// being read out here; `picked` is the day to ring.
+function heatmapSection(days, day, firstDay, detail, { onPick = null, picked = null } = {}) {
   const back = addDays(weekStart(day), -19 * 7);
   const firstWeek = firstDay ? weekStart(firstDay) : back;
   const start = firstWeek > back ? firstWeek : back;
@@ -926,7 +937,8 @@ function heatmapSection(days, day, firstDay, detail) {
   const level = (ms) => (ms < MIN_DAY_MS ? 0 : ms <= q1 ? 1 : ms <= q2 ? 2 : ms <= q3 ? 3 : 4);
   const grid = h("div", { class: "st-cal__grid", role: "group", "aria-label": "Reading days" });
   const months = h("div", { class: "st-cal__months", "aria-hidden": "true" });
-  const readout = h("div", { class: "st-cal__readout" }, "Tap a day");
+  const idle = onPick ? "Tap a day to open it" : "Tap a day";
+  const readout = h("div", { class: "st-cal__readout" }, idle);
   const line = (k) => {
     const d = days.get(k);
     if (!d || d.ms < MIN_DAY_MS) return "nothing read";
@@ -938,7 +950,7 @@ function heatmapSection(days, day, firstDay, detail) {
     if (sel) sel.classList.remove("is-sel");
     if (sel === cell) {
       sel = null;
-      readout.textContent = "Tap a day";
+      readout.textContent = idle;
       readout.classList.remove("is-on");
       return;
     }
@@ -962,9 +974,9 @@ function heatmapSection(days, day, firstDay, detail) {
       continue;
     }
     const cell = h("button", { type: "button", class: `st-cal__day l${level(d ? d.ms : 0)}${k === day ? " is-today" : ""}`, "aria-label": `${dayName(k, day)}: ${line(k)}` });
-    cell.addEventListener("click", () => select(cell, k));
+    cell.addEventListener("click", () => (onPick ? onPick(k) : select(cell, k)));
     grid.append(cell);
-    if (k === day) select(cell, k);
+    if (k === (onPick ? picked : day)) select(cell, k);
   }
   const dows = h("div", { class: "st-cal__dows", "aria-hidden": "true" }, ["M", "", "W", "", "F", "", "S"].map((x) => h("span", null, x)));
   const legend = h(
@@ -1120,3 +1132,38 @@ export function weekStrip() {
     () => go({ route: "stats", kind: "all" })
   );
 }
+
+// The pieces the second version of the screen (statsview2.js) builds with.
+export {
+  MIN_DAY_MS,
+  today,
+  idsOf,
+  byDay,
+  sumRange,
+  totals,
+  firstDayOf,
+  daysRead,
+  bestOf,
+  monthKeyOf,
+  label,
+  row,
+  tile,
+  wpm,
+  plural,
+  dayName,
+  weekRange,
+  monthName,
+  ordinal,
+  DOW_LONG,
+  barChart,
+  bookModel,
+  bookHeader,
+  progressCurve,
+  periodBuckets,
+  perShelf,
+  bookRow,
+  workDetail,
+  shelfDetail,
+  heatmapSection,
+  whenYouRead,
+};

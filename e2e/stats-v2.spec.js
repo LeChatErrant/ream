@@ -1,0 +1,133 @@
+// The second version of the stats screen (src/statsview2.js), picked in
+// Settings → General: how much in a given day / week / month / year, and how
+// much on average over a window — fed by 40 days of seeded reading.
+import { test, expect, openApp, importBook, tile, startReading, leaveReader } from "./helpers.js";
+
+// 30 min a day for the 40 days before today, 10 min today, as the tracker
+// stores them (src/stats.js): one row per book per reading day (4 AM turn).
+async function seedReading(page) {
+  await page.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const req = indexedDB.open("webnovel-reader");
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+          const db = req.result;
+          const get = db.transaction("books").objectStore("books").getAll();
+          get.onsuccess = () => {
+            const bookId = get.result[0].id;
+            const pad = (n) => String(n).padStart(2, "0");
+            const key = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+            const today = new Date(Date.now() - 4 * 3600000);
+            const tx = db.transaction("stats", "readwrite");
+            for (let i = 0; i <= 40; i++) {
+              const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
+              const ms = (i ? 30 : 10) * 60000;
+              const hours = new Array(24).fill(0);
+              hours[21] = ms;
+              const day = key(d);
+              tx.objectStore("stats").put({
+                id: `${day}|${bookId}`,
+                day,
+                bookId,
+                ms,
+                paceMs: ms,
+                words: 0,
+                chapters: 1,
+                sessions: 1,
+                best: ms,
+                hours,
+              });
+            }
+            tx.oncomplete = () => {
+              db.close();
+              resolve();
+            };
+            tx.onerror = () => reject(tx.error);
+          };
+        };
+      })
+  );
+}
+
+test("stats v2: a day, a week… and the average over a window", async ({ page }) => {
+  await openApp(page);
+  await importBook(page, "long.epub", "Long Road");
+  await startReading(page, "Long Road"); // started: the book's page gets its stats card
+  await leaveReader(page);
+  await seedReading(page);
+
+  // Switched on, then V2 picked: kept with the other settings.
+  await page.locator("#lib-settings").click();
+  await page.getByRole("tab", { name: "General" }).click();
+  await page.getByRole("switch", { name: /Show reading stats/ }).click();
+  const v2 = page.getByRole("radio", { name: "Version 2" });
+  await expect(page.getByRole("radio", { name: "Version 1" })).toHaveAttribute("aria-checked", "true");
+  await v2.click();
+  await expect(v2).toHaveAttribute("aria-checked", "true");
+  const stored = () =>
+    page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const req = indexedDB.open("webnovel-reader");
+          req.onsuccess = () => {
+            const get = req.result.transaction("kv").objectStore("kv").get("ui");
+            get.onsuccess = () => {
+              req.result.close();
+              resolve(get.result?.stats);
+            };
+          };
+        })
+    );
+  await expect.poll(stored).toBe("v2");
+  await page.reload();
+  await expect(page.locator("#lib-body .st-strip")).toBeVisible();
+  await page.locator("#lib-body .st-strip").click();
+  await expect(page.locator("#app")).toHaveAttribute("data-route", "stats");
+  const screen = page.locator("#stats-screen");
+
+  // 1. This week to begin with, against the average day.
+  await expect(screen.locator(".st-hero__k")).toHaveText("This week");
+  await expect(screen.locator(".st-chart__note")).toHaveText("dashed: average day 30 min");
+  await expect(screen.locator(".st-books")).toContainText("Long Road");
+
+  // Day: today, then yesterday with ‹.
+  await screen.getByRole("tab", { name: "Day" }).click();
+  await expect(screen.locator(".st-hero__k")).toHaveText("Today");
+  await expect(screen.locator(".st-hero__v")).toHaveText("10 min");
+  await expect(screen.locator(".st-hero__cmp")).toContainText("20 min less than your average day (30 min)");
+  await screen.getByRole("button", { name: "Previous day" }).click();
+  await expect(screen.locator(".st-hero__k")).toHaveText("Yesterday");
+  await expect(screen.locator(".st-hero__v")).toHaveText("30 min");
+  await expect(screen.locator(".st-hero__cmp")).toContainText("About your average day");
+
+  // 2. The average: 40 days of history, so 12 weeks and up aren't there yet
+  // and the whole history stands in for them.
+  const avg = screen.locator(".st-avgpanel");
+  await expect(avg.getByRole("tab", { name: "Average, since you started" })).toHaveAttribute(
+    "aria-selected",
+    "true"
+  );
+  await expect(avg.getByRole("tab", { name: "Average, last 12 weeks" })).toBeDisabled();
+  await expect(avg.locator(".st-note")).toContainText("over 40 days");
+  await expect(avg.locator(".st-note")).toContainText("need more history");
+  await avg.getByRole("tab", { name: "Average, last 4 weeks" }).click();
+  await expect(avg.getByRole("tab", { name: "Average, last 4 weeks" })).toHaveAttribute(
+    "aria-selected",
+    "true"
+  );
+  await expect(avg.locator(".st-tile__v")).toHaveText(["30 min", "3 h 30", "15 h 13"]);
+  await expect(avg.locator(".st-note")).toContainText("over 28 days");
+
+  // A day tapped on the heatmap opens in the Day tab.
+  await screen.locator(".st-cal__day.l1, .st-cal__day.l2, .st-cal__day.l3, .st-cal__day.l4").first().click();
+  await expect(screen.getByRole("tab", { name: "Day" })).toHaveAttribute("aria-selected", "true");
+  await expect(screen.locator(".st-hero__v")).toHaveText("30 min");
+
+  // The book's own screen is the second version too.
+  await page.goBack();
+  await tile(page, "Long Road").locator(".tile__cover").click();
+  await page.locator("#info-screen [aria-label='Reading stats']").click();
+  await expect(screen.locator(".st-avgpanel")).toBeVisible();
+  await expect(screen.getByRole("tab", { name: "Day" })).toBeVisible();
+});

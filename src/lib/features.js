@@ -11,7 +11,11 @@
 // =========================================================================
 
 // Reading stats screens: the Library's "This week" strip, the info page's
-// "Reading stats" card and the stats route. Kept as ui.stats "on" when
-// switched on. Off: the reading-time tracker (src/stats.js) still records
+// "Reading stats" card and the stats route. Kept as ui.stats: "on" for the
+// first version of the stats screen, "v2" for the second (organised around
+// two questions — how much in a given day / week / month / year, and how much
+// on average). Off: the reading-time tracker (src/stats.js) still records
 // every session to the `stats` store.
-export const statsOn = (v) => v === "on";
+export const statsOn = (v) => v === "on" || v === "v2";
+// Which stats screen: 2 for "v2", else 1.
+export const statsVersion = (v) => (v === "v2" ? 2 : 1);

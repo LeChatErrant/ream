@@ -36,7 +36,7 @@ import {
   READER_SETTINGS, THEMES, FONTS, SIZES, SPACINGS, PALETTES, AWAKE, DEFAULT_AWAKE, PDF_GAPS, textSelectOn,
   normalizePrefs, normalizeAwake, normalizePdfView, isDefault, isDefaultPdfView, stepSize, prefsCss, themeCss,
 } from "./lib/reader-prefs.js";
-import { statsOn } from "./lib/features.js";
+import { statsOn, statsVersion } from "./lib/features.js";
 import { PDF_CHAPTERS_VERSION } from "./lib/pdf.js";
 import { makeSamplePdf } from "./lib/sample-pdf.js";
 import { markSvg, MARK_W, MARK_H } from "./lib/ream-mark.js";
@@ -1107,7 +1107,31 @@ function generalSections() {
       h(
         "div",
         { class: "set-card" },
-        toggle("Show reading stats", "stats", statsShown(), () => setUi("stats", statsShown() ? undefined : "on"), { tag: "Beta" })
+        toggle("Show reading stats", "stats", statsShown(), () => setUi("stats", statsShown() ? undefined : "on"), { tag: "Beta" }),
+        // Two versions of the stats screen side by side while they're compared
+        // (src/statsview.js, src/statsview2.js); ui.stats "on" or "v2".
+        statsShown()
+          ? h(
+              "div",
+              { class: "set-row set-row--stack" },
+              rowHead(
+                "Stats screen",
+                statsVersion(ui.stats) === 2
+                  ? "V2: how much you read in a day, week, month or year — and on average."
+                  : "V1: each week or month against your usual."
+              ),
+              seg(
+                "Stats screen",
+                "statsv",
+                [
+                  [1, "V1", "Version 1"],
+                  [2, "V2", "Version 2"],
+                ],
+                statsVersion(ui.stats),
+                (v) => setUi("stats", v === 2 ? "v2" : "on")
+              )
+            )
+          : null
       )
     ),
   ];

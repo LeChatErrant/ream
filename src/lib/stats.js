@@ -90,3 +90,47 @@ export function wordsThrough(chapters, idx, from = 0) {
     w += chapters[i].words * (1 - Math.min(1, chapters[i].frac));
   return w;
 }
+
+// ---- Averages (stats v2) ---------------------------------------------------
+// An average is a RATE: time over every calendar day of a window, days not
+// read included. Per week and per month are the same rate in bigger units, so
+// a window shorter than a month still says what a month comes to at that rate.
+export const DAYS_PER_MONTH = 365.25 / 12;
+// The windows an average can be taken over: [key, short label, long label].
+export const AVG_WINDOWS = [
+  ["4w", "4 wk", "last 4 weeks"],
+  ["12w", "12 wk", "last 12 weeks"],
+  ["6m", "6 mo", "last 6 months"],
+  ["1y", "1 yr", "last year"],
+  ["all", "All", "since you started"],
+];
+// The same date `n` months before `key`, kept inside its month (Aug 31 − 6
+// months is Feb 28/29, not Mar 3).
+export function addMonths(key, n) {
+  const d = dayDate(key);
+  const t = new Date(d.getFullYear(), d.getMonth() + n, 1);
+  const last = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate();
+  t.setDate(Math.min(d.getDate(), last));
+  return dayKey(t.getTime());
+}
+/**
+ * The days an average over window `win` covers, as of reading day `today`
+ * with the first day read `first`: whole days only, so it ends yesterday —
+ * unless today is the only day there is. A window reaching back past `first`
+ * isn't there yet (`full` false) and is clamped to it, which is "all".
+ * Returns { from, to, n, full, live } or null with no reading at all.
+ */
+export function averageWindow(win, first, today) {
+  if (!first) return null;
+  if (first >= today) return { from: today, to: today, n: 1, full: win === "all", live: true };
+  const to = addDays(today, -1);
+  let from;
+  if (win === "4w") from = addDays(today, -28);
+  else if (win === "12w") from = addDays(today, -84);
+  else if (win === "6m") from = addMonths(today, -6);
+  else if (win === "1y") from = addMonths(today, -12);
+  else from = first;
+  const full = from >= first;
+  if (!full) from = first;
+  return { from, to, n: daysBetween(from, to) + 1, full, live: false };
+}
