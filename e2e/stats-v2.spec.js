@@ -110,7 +110,7 @@ test("stats v2: a day, a week… and the average over a window", async ({ page }
   );
   await expect(avg.getByRole("tab", { name: "Average, last 12 weeks" })).toBeDisabled();
   await expect(avg.locator(".st-note")).toContainText("over 40 days");
-  await expect(avg.locator(".st-note")).toContainText("need more history");
+  await expect(avg.locator(".st-note")).toContainText("not enough history yet for the last 12 weeks");
   await avg.getByRole("tab", { name: "Average, last 4 weeks" }).click();
   await expect(avg.getByRole("tab", { name: "Average, last 4 weeks" })).toHaveAttribute(
     "aria-selected",

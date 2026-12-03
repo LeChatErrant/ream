@@ -103,7 +103,7 @@ function averagePanel(days, first, day, avg, rerender) {
   else {
     const span = avg.n === 1 ? formatDay(avg.from, day) : `${formatDay(avg.from, day)} – ${formatDay(avg.to, day)}`;
     note = `${f(avg.ms)} over ${v1.plural(avg.n, "day")} (${span}), read on ${avg.read} of them.`;
-    if (avg.key !== win) note += ` That's all there is so far: the ${AVG_WINDOWS.find(([k]) => k === win)[2]} need more history.`;
+    if (avg.key !== win) note += ` That's all there is so far: not enough history yet for the ${AVG_WINDOWS.find(([k]) => k === win)[2]}.`;
   }
   const aside = AVG_WINDOWS.find(([k]) => k === avg.key)[2];
   return h("section", { class: "st-section st-avgpanel" }, v1.label("Average", aside), tabs, tiles, h("p", { class: "st-note" }, note));
