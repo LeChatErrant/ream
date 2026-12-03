@@ -1107,12 +1107,7 @@ function generalSections() {
       h(
         "div",
         { class: "set-card" },
-        toggle("Show reading stats", "stats", statsShown(), () => setUi("stats", statsShown() ? undefined : "on"), {
-          tag: "Beta",
-          hint: statsShown()
-            ? "In the Library (“This week”) and on each book’s page. Still being tested, so some figures may be off."
-            : "Time read, pace and time left, in the Library and on each book’s page. Your reading is timed either way, so nothing is missed while this is off.",
-        })
+        toggle("Show reading stats", "stats", statsShown(), () => setUi("stats", statsShown() ? undefined : "on"), { tag: "Beta" })
       )
     ),
   ];
