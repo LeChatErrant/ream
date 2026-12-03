@@ -56,7 +56,9 @@ Everything runs locally in the browser — no book ever leaves your device.
   - **General** — app-wide: keep the screen awake for 2, 5 or 10 minutes
     after the last scroll or tap, or always; and **Text selection** (on by
     default) — off, a long press on a book's text selects nothing (PDF pages
-    are drawn as images, so there is no text to select either way)
+    are drawn as images, so there is no text to select either way); and
+    **Show reading stats** (tagged Beta, off by default) — the Library's
+    "This week" strip, the card on each book's page and the stats screens
   - **Storage** — no settings. First **Backup**: when the last one was made
     (*Due* after two weeks — the Library footer then reminds you too), a
     **Full backup** (books, covers and all your reading in one `.zip`; the
@@ -99,7 +101,8 @@ Everything runs locally in the browser — no book ever leaves your device.
   tap, or the chapter's top / end. After a jump, that button offers the way
   back ("↩ 38 %"); a jump never counts as reading.
 - Resumes the last book and reading position automatically (IndexedDB)
-- **Reading stats** — per book or series (a card on its info page): time
+- **Reading stats** (beta — off until switched on in Settings → General)
+  — per book or series (a card on its info page): time
   left and when you'll be done or caught up at your recent pace, time a week
   lately, and a progress curve from your first day to the end. Overall (the
   Library's "This week" strip): week / month / year totals you can step back
@@ -108,9 +111,10 @@ Everything runs locally in the browser — no book ever leaves your device.
   you got in each, a reading calendar shaded by your own days, and records.
   Time counts while you scroll or tap and pauses after 3 idle minutes; days
   turn at 4 AM. Reading from before stats existed (Aug 24 – Nov 24, 2026) was
-  backfilled once from your progress (`src/stats.js`, `src/statsview.js`)
-  — **hidden for now** behind the `STATS_UI` flag (`src/lib/features.js`,
-  build with `VITE_STATS_UI=on` to show it); the tracking keeps recording.
+  backfilled once from your progress (`src/stats.js`, `src/statsview.js`).
+  While the switch is off the screens are hidden but the tracking keeps
+  recording, so switching it on shows everything read so far
+  (`src/lib/features.js`)
 - Installable, fully offline PWA (service worker via `vite-plugin-pwa`)
 - Asks the browser to keep the library's storage persistent, and keeps the
   screen awake while you read — released after 5 minutes without a scroll or tap
@@ -231,7 +235,8 @@ one concern:
 - `src/lib/` — pure, unit-tested helpers (`text`, `chapters`, `format` math,
   `reader-prefs`: the reading settings → CSS, `pdf-view`: a PDF's trim / fit
   maths, `sample-pdf`: the Settings preview's PDF, `backup`: what a backup
-  holds and how it is laid back, `zip`: the backup file's ZIP)
+  holds and how it is laid back, `zip`: the backup file's ZIP, `features`:
+  the beta switches)
 - `src/style.css` — app chrome (top bar, drawer, landing) — the phone design
 - `src/wide.css` — tablet / desktop layer on top of it (min-width queries only)
 - `src/reader-theme.css` — the dark reading theme injected into each chapter

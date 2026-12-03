@@ -4,13 +4,13 @@
 // changes. This module owns the current route, the history entries and the
 // popstate unwind; the screen modules own their own rendering.
 // =========================================================================
-import { bookById, seriesById } from "./state.js";
+import { bookById, seriesById, ui } from "./state.js";
 import { renderReader, closeDrawer, destroyRendition, setCurrentBook, flushReadingPosition } from "./reader.js";
 import { renderLibrary, exitSelection, isSelecting } from "./library.js";
 import { renderInfo } from "./info.js";
 import { renderChapters, teardownChapters } from "./chapters.js";
 import { renderStats } from "./statsview.js";
-import { STATS_UI } from "./lib/features.js";
+import { statsOn } from "./lib/features.js";
 import { renderSettings, refreshBackupNote } from "./settings.js";
 
 function setRouteChrome(route) {
@@ -68,7 +68,7 @@ async function applyState(state) {
     currentInfo = null;
     setRouteChrome("chapters");
     renderChapters(s.kind || "book", s.id, s.volId);
-  } else if (s.route === "stats" && STATS_UI) {
+  } else if (s.route === "stats" && statsOn(ui.stats)) {
     currentInfo = null;
     setRouteChrome("stats");
     renderStats(s.kind || "all", s.id);
@@ -98,7 +98,7 @@ export function go(state, push = true) {
     currentInfo = null;
     setRouteChrome("chapters");
     renderChapters(state.kind || "book", state.id, state.volId);
-  } else if (state.route === "stats" && STATS_UI) {
+  } else if (state.route === "stats" && statsOn(ui.stats)) {
     currentInfo = null;
     setRouteChrome("stats");
     renderStats(state.kind || "all", state.id);

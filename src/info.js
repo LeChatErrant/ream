@@ -6,7 +6,7 @@
 // volume sheet raised by long-pressing a volume row.
 // =========================================================================
 import { el, h, svg, ICON, coverNode, coverUrlFor, progressBar, attachLongPress, attachOrderDrag } from "./dom.js";
-import { progressMap, bookById, seriesById, deleteBook, markBookRead, clearProgress } from "./state.js";
+import { progressMap, ui, bookById, seriesById, deleteBook, markBookRead, clearProgress } from "./state.js";
 import { dbPut } from "./db.js";
 import { stripVolume } from "./lib/text.js";
 import { chapterCount } from "./lib/chapters.js";
@@ -25,7 +25,7 @@ import { showActionSheet, showConfirmSheet } from "./sheets.js";
 import { chaptersModel, chapterPreview, previewItemsFor, openChapters } from "./chapters.js";
 import { addVolumeToSeries, addBookToSeries, seriesFor } from "./import.js";
 import { paintStatsCard } from "./statsview.js";
-import { STATS_UI } from "./lib/features.js";
+import { statsOn } from "./lib/features.js";
 
 // The text fields the info page shows and Edit details can type over.
 const META_FIELDS = ["author", "description", "language", "published", "publisher"];
@@ -242,7 +242,7 @@ export function renderInfo(kind, id, { keepScroll = false } = {}) {
 
   // The one way into the reading stats screen — kept to a single card so the
   // page itself stays about the book.
-  if (STATS_UI) {
+  if (statsOn(ui.stats)) {
     const statsHost = h("div", { class: "info-stats" });
     side.append(statsHost);
     paintStatsCard(statsHost, m.kind, m.id);

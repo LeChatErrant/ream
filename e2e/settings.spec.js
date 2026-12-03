@@ -241,6 +241,10 @@ test.describe("settings tabs", () => {
     await expect(page.locator(".set-preview--books")).toBeHidden();
     await expect(pdfPreview(page)).toBeHidden();
     await expect(page.getByRole("switch", { name: /Text selection/ })).toBeVisible();
+    // The reading stats are in beta: a switch, off until asked for.
+    const stats = page.getByRole("switch", { name: /Show reading stats/ });
+    await expect(stats).toHaveAttribute("aria-checked", "false");
+    await expect(stats.locator(".set-tag")).toHaveText("Beta");
     await expect(page.locator(".set-storage")).toHaveCount(0);
 
     // Storage: the list on its own, and no settings to reset.
@@ -372,6 +376,11 @@ test.describe("settings tabs", () => {
       "aria-checked",
       "false"
     );
+    await page.getByRole("switch", { name: /Show reading stats/ }).click();
+    await expect(page.getByRole("switch", { name: /Show reading stats/ })).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
 
     // PDF's reset touches the PDF tab only.
     await tab(page, "PDF").click();
@@ -398,6 +407,10 @@ test.describe("settings tabs", () => {
       "aria-checked",
       "true"
     );
+    await expect(page.getByRole("switch", { name: /Show reading stats/ })).toHaveAttribute(
+      "aria-checked",
+      "false"
+    );
     await expect(page.locator(".set-reset")).toBeDisabled();
     await tab(page, "Books").click();
     await expect(page.locator(".set-theme[aria-label='Dark']")).toHaveAttribute("aria-checked", "true");
@@ -412,7 +425,7 @@ test.describe("settings tabs", () => {
           };
         })
     );
-    for (const k of ["readerPrefs", "pdfPages", "pdfView", "keepAwake", "textSelect"])
+    for (const k of ["readerPrefs", "pdfPages", "pdfView", "keepAwake", "textSelect", "stats"])
       expect(stored?.[k]).toBeUndefined();
   });
 });

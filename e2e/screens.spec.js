@@ -1,5 +1,5 @@
 // Every other screen, walked end to end: the chapters list, the editors, the
-// stats tracker fed by real (clock-accelerated) reading. The point is less the
+// stats screens fed by real (clock-accelerated) reading. The point is less the
 // exact numbers than that each screen renders without a single error.
 import {
   test,
@@ -50,11 +50,15 @@ test.describe("screens", () => {
     await expect(tile(page, "The Night Walker")).toBeVisible();
   });
 
-  test("stats UI is off, but reading time is still recorded", async ({ page, allowedErrors }) => {
-    // The stats screens sit behind STATS_UI (src/lib/features.js), off in this
-    // build; the tracker must keep recording underneath so nothing is lost
-    // before they're turned on. The fake clock is a script Playwright injects
-    // into every frame; the chapter's sandbox refuses it (as it should any script).
+  test("stats are off until switched on in Settings; reading is recorded either way", async ({
+    page,
+    allowedErrors,
+  }) => {
+    // The stats screens are in beta (src/lib/features.js): off until switched
+    // on in Settings → General. The tracker must keep recording underneath, so
+    // switching them on shows what was read before. The fake clock is a script
+    // Playwright injects into every frame; the chapter's sandbox refuses it
+    // (as it should any script).
     allowedErrors.push(/Blocked script execution in 'about:srcdoc'/);
     await page.clock.install();
     await page.clock.resume(); // real time flows; fastForward jumps ahead
@@ -92,10 +96,50 @@ test.describe("screens", () => {
     expect(await recordedMs()).toBeGreaterThanOrEqual(4 * 60_000);
 
     // …but no way into the stats: no "This week" strip, no card on the book's page.
-    await expect(page.locator(".st-strip")).toHaveCount(0);
+    const strip = page.locator("#lib-body .st-strip");
+    const card = page.locator("#info-screen [aria-label='Reading stats']");
+    await expect(strip).toHaveCount(0);
     await tile(page, "Long Road").locator(".tile__cover").click();
     await expect(page.locator("#app")).toHaveAttribute("data-route", "info");
-    await expect(page.locator("#info-screen [aria-label='Reading stats']")).toHaveCount(0);
+    await expect(card).toHaveCount(0);
+    await page.goBack();
+
+    // Switched on in Settings → General (tagged Beta): the reading from before
+    // is all there, in the Library's strip and the overall stats.
+    const statsSwitch = async () => {
+      await page.locator("#lib-settings").click();
+      await page.getByRole("tab", { name: "General" }).click();
+      return page.getByRole("switch", { name: /Show reading stats/ });
+    };
+    let sw = await statsSwitch();
+    await expect(sw).toHaveAttribute("aria-checked", "false");
+    await expect(sw.locator(".set-tag")).toHaveText("Beta");
+    await sw.click();
+    await expect(sw).toHaveAttribute("aria-checked", "true");
+    await page.goBack();
+    await expect(strip.locator(".st-strip__v")).toHaveText(/\d+ min/);
+    await strip.click();
+    await expect(page.locator("#app")).toHaveAttribute("data-route", "stats");
+    await expect(page.locator("#stats-screen")).toContainText("Long Road");
+
+    // Kept across a reload, and the book's own stats open from its page.
+    await page.reload();
+    await expect(strip.locator(".st-strip__v")).toHaveText(/\d+ min/);
+    await tile(page, "Long Road").locator(".tile__cover").click();
+    await card.click();
+    await expect(page.locator("#app")).toHaveAttribute("data-route", "stats");
+    await page.goBack();
+    await expect(page.locator("#app")).toHaveAttribute("data-route", "info");
+    await page.goBack();
+
+    // Switched off again: the ways in go, the recorded time stays.
+    sw = await statsSwitch();
+    await expect(sw).toHaveAttribute("aria-checked", "true");
+    await sw.click();
+    await page.goBack();
+    await expect(tile(page, "Long Road")).toBeVisible();
+    await expect(strip).toHaveCount(0);
+    expect(await recordedMs()).toBeGreaterThanOrEqual(4 * 60_000);
   });
 
   test("install help opens and closes", async ({ page }) => {

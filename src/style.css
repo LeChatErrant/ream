@@ -2860,6 +2860,19 @@ button.st-cal__day { cursor: pointer; -webkit-tap-highlight-color: transparent; 
 .set-row__head { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .set-row__label { font: 500 14.5px var(--font-ui); color: var(--text-secondary); }
 .set-row__hint { font: 400 12px/1.4 var(--font-ui); color: var(--text-dim); }
+/* A small pill after a row's label: a feature still being tested ("Beta"). */
+.set-tag {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--proof-soft);
+  color: var(--proof);
+  font: 600 9.5px/1.3 var(--font-ui);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  vertical-align: 2px;
+}
 .set-row--switch {
   appearance: none;
   border: 0;

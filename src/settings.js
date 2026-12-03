@@ -1,7 +1,8 @@
 // =========================================================================
 // SETTINGS screen — reached from the Library header. Four tabs under the
 // bar: Books (Theme · Text · Page), PDF (page colours, trim, fit, spacing),
-// General (app-wide: the screen's keep-awake, text selection) and Storage
+// General (app-wide: the screen's keep-awake, text selection, the reading
+// stats' beta switch) and Storage
 // (backups, what Ream takes up on the device, safety copies — no settings). Books and PDF each pin a
 // live preview at the top (beside the list on a desktop) while the list
 // scrolls; General and Storage are the list alone. Each settings tab ends
@@ -12,8 +13,8 @@
 // UI prefs: ui.readerPrefs (the page — src/lib/reader-prefs.js builds its
 // CSS), ui.pdfPages (the PDF page colours, the same setting as the reader
 // drawer's "Dark pages" switch), ui.pdfView (how PDF pages are laid out —
-// src/pdf.js), ui.keepAwake (src/device.js) and ui.textSelect
-// (src/readerprefs.js). The Storage tab is no setting: it measures every part of what Ream keeps (src/storage.js —
+// src/pdf.js), ui.keepAwake (src/device.js), ui.textSelect
+// (src/readerprefs.js) and ui.stats (src/lib/features.js). The Storage tab is no setting: it measures every part of what Ream keeps (src/storage.js —
 // books, covers, progress, stats, proofreading, settings, the offline app,
 // and the browser's own overhead) and reads persistence (src/device.js)
 // afresh each time the tab is shown, and offers to ask for persistence when
@@ -35,6 +36,7 @@ import {
   READER_SETTINGS, THEMES, FONTS, SIZES, SPACINGS, PALETTES, AWAKE, DEFAULT_AWAKE, PDF_GAPS, textSelectOn,
   normalizePrefs, normalizeAwake, normalizePdfView, isDefault, isDefaultPdfView, stepSize, prefsCss, themeCss,
 } from "./lib/reader-prefs.js";
+import { statsOn } from "./lib/features.js";
 import { PDF_CHAPTERS_VERSION } from "./lib/pdf.js";
 import { makeSamplePdf } from "./lib/sample-pdf.js";
 import { markSvg, MARK_W, MARK_H } from "./lib/ream-mark.js";
@@ -101,7 +103,8 @@ const READER_WIDE = matchMedia("(min-width: 768px)");
 // ---- State ----------------------------------------------------------------
 const awake = () => normalizeAwake(ui.keepAwake);
 const selectOn = () => textSelectOn(ui.textSelect);
-const generalDefault = () => awake() === DEFAULT_AWAKE && selectOn();
+const statsShown = () => statsOn(ui.stats);
+const generalDefault = () => awake() === DEFAULT_AWAKE && selectOn() && !statsShown();
 const allDefault = () => isDefault(readerPrefs()) && !pdfThemed() && isDefaultPdfView(pdfView()) && generalDefault();
 
 function setPrefs(change) {
@@ -119,7 +122,7 @@ function setPdfView(change) {
   changed();
 }
 // Each tab's stored settings, and whether it is at Ream's defaults.
-const TAB_KEYS = { books: ["readerPrefs"], pdf: ["pdfPages", "pdfView"], general: ["keepAwake", "textSelect"] };
+const TAB_KEYS = { books: ["readerPrefs"], pdf: ["pdfPages", "pdfView"], general: ["keepAwake", "textSelect", "stats"] };
 const tabIsDefault = {
   books: () => isDefault(readerPrefs()),
   pdf: () => !pdfThemed() && isDefaultPdfView(pdfView()),
@@ -1097,17 +1100,33 @@ function generalSections() {
         })
       )
     ),
+    // In beta: off until switched on here (src/lib/features.js). Reading is
+    // timed either way, so switching it on shows everything read so far.
+    section(
+      "Reading stats",
+      h(
+        "div",
+        { class: "set-card" },
+        toggle("Show reading stats", "stats", statsShown(), () => setUi("stats", statsShown() ? undefined : "on"), {
+          tag: "Beta",
+          hint: statsShown()
+            ? "In the Library (“This week”) and on each book’s page. Still being tested, so some figures may be off."
+            : "Time read, pace and time left, in the Library and on each book’s page. Your reading is timed either way, so nothing is missed while this is off.",
+        })
+      )
+    ),
   ];
 }
 
 // ---- Pieces ---------------------------------------------------------------
 const section = (label, ...kids) => h("section", { class: "set-section" }, h("h2", { class: "set-label" }, label), ...kids);
 
-function rowHead(label, hint = null) {
+// `tag`: a small pill after the label ("Beta").
+function rowHead(label, hint = null, tag = null) {
   return h(
     "div",
     { class: "set-row__head" },
-    h("span", { class: "set-row__label" }, label),
+    h("span", { class: "set-row__label" }, label, tag ? h("span", { class: "set-tag" }, tag) : null),
     hint ? h("span", { class: "set-row__hint" }, hint) : null
   );
 }
@@ -1143,7 +1162,7 @@ function seg(name, key, items, current, pick, disabled = false) {
 }
 
 // A row that is one big switch.
-function toggle(label, key, on, flip, { hint = null, disabled = false } = {}) {
+function toggle(label, key, on, flip, { hint = null, disabled = false, tag = null } = {}) {
   return h(
     "button",
     {
@@ -1155,7 +1174,7 @@ function toggle(label, key, on, flip, { hint = null, disabled = false } = {}) {
       disabled,
       onclick: flip,
     },
-    rowHead(label, hint),
+    rowHead(label, hint, tag),
     h("span", { class: "proof-switch" + (on ? " proof-switch--on" : ""), "aria-hidden": "true" })
   );
 }
