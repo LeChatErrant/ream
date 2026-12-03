@@ -59,7 +59,11 @@ Everything runs locally in the browser — no book ever leaves your device.
     are drawn as images, so there is no text to select either way); and
     **Show reading stats** (tagged Beta, off by default) — the Library's
     "This week" strip, the card on each book's page and the stats screens;
-    once on, **Stats screen** picks **V1** or **V2** (see Reading stats)
+    once on, **Stats screen** picks **V1** or **V2** (see Reading stats); and
+    **Developer mode** (off by default) — the stats screens then end with
+    **Stored data**: the tracker's current state and every row of the
+    `stats` store for that screen, by day, to the second, with its time by
+    clock hour, its raw JSON and a **Copy JSON** button (`src/devstats.js`)
   - **Storage** — no settings. First **Backup**: when the last one was made
     (*Due* after two weeks — the Library footer then reminds you too), a
     **Full backup** (books, covers and all your reading in one `.zip`; the

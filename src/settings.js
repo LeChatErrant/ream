@@ -2,7 +2,7 @@
 // SETTINGS screen — reached from the Library header. Four tabs under the
 // bar: Books (Theme · Text · Page), PDF (page colours, trim, fit, spacing),
 // General (app-wide: the screen's keep-awake, text selection, the reading
-// stats' beta switch) and Storage
+// stats' beta switch, developer mode) and Storage
 // (backups, what Ream takes up on the device, safety copies — no settings). Books and PDF each pin a
 // live preview at the top (beside the list on a desktop) while the list
 // scrolls; General and Storage are the list alone. Each settings tab ends
@@ -14,7 +14,7 @@
 // CSS), ui.pdfPages (the PDF page colours, the same setting as the reader
 // drawer's "Dark pages" switch), ui.pdfView (how PDF pages are laid out —
 // src/pdf.js), ui.keepAwake (src/device.js), ui.textSelect
-// (src/readerprefs.js) and ui.stats (src/lib/features.js). The Storage tab is no setting: it measures every part of what Ream keeps (src/storage.js —
+// (src/readerprefs.js), ui.stats and ui.dev (src/lib/features.js). The Storage tab is no setting: it measures every part of what Ream keeps (src/storage.js —
 // books, covers, progress, stats, proofreading, settings, the offline app,
 // and the browser's own overhead) and reads persistence (src/device.js)
 // afresh each time the tab is shown, and offers to ask for persistence when
@@ -36,7 +36,7 @@ import {
   READER_SETTINGS, THEMES, FONTS, SIZES, SPACINGS, PALETTES, AWAKE, DEFAULT_AWAKE, PDF_GAPS, textSelectOn,
   normalizePrefs, normalizeAwake, normalizePdfView, isDefault, isDefaultPdfView, stepSize, prefsCss, themeCss,
 } from "./lib/reader-prefs.js";
-import { statsOn, statsVersion } from "./lib/features.js";
+import { statsOn, statsVersion, devOn } from "./lib/features.js";
 import { PDF_CHAPTERS_VERSION } from "./lib/pdf.js";
 import { makeSamplePdf } from "./lib/sample-pdf.js";
 import { markSvg, MARK_W, MARK_H } from "./lib/ream-mark.js";
@@ -104,7 +104,8 @@ const READER_WIDE = matchMedia("(min-width: 768px)");
 const awake = () => normalizeAwake(ui.keepAwake);
 const selectOn = () => textSelectOn(ui.textSelect);
 const statsShown = () => statsOn(ui.stats);
-const generalDefault = () => awake() === DEFAULT_AWAKE && selectOn() && !statsShown();
+const devShown = () => devOn(ui.dev);
+const generalDefault = () => awake() === DEFAULT_AWAKE && selectOn() && !statsShown() && !devShown();
 const allDefault = () => isDefault(readerPrefs()) && !pdfThemed() && isDefaultPdfView(pdfView()) && generalDefault();
 
 function setPrefs(change) {
@@ -122,7 +123,7 @@ function setPdfView(change) {
   changed();
 }
 // Each tab's stored settings, and whether it is at Ream's defaults.
-const TAB_KEYS = { books: ["readerPrefs"], pdf: ["pdfPages", "pdfView"], general: ["keepAwake", "textSelect", "stats"] };
+const TAB_KEYS = { books: ["readerPrefs"], pdf: ["pdfPages", "pdfView"], general: ["keepAwake", "textSelect", "stats", "dev"] };
 const tabIsDefault = {
   books: () => isDefault(readerPrefs()),
   pdf: () => !pdfThemed() && isDefaultPdfView(pdfView()),
@@ -1132,6 +1133,19 @@ function generalSections() {
               )
             )
           : null
+      )
+    ),
+    // Off by default; for checking what Ream stores (src/lib/features.js devOn).
+    section(
+      "Developer",
+      h(
+        "div",
+        { class: "set-card" },
+        toggle("Developer mode", "dev", devShown(), () => setUi("dev", devShown() ? undefined : "on"), {
+          hint: devShown()
+            ? "The stats screens end with the data they're drawn from: every stored row, to the second."
+            : "Tools for checking what Ream stores.",
+        })
       )
     ),
   ];

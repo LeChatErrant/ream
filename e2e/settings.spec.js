@@ -245,6 +245,11 @@ test.describe("settings tabs", () => {
     const stats = page.getByRole("switch", { name: /Show reading stats/ });
     await expect(stats).toHaveAttribute("aria-checked", "false");
     await expect(stats.locator(".set-tag")).toHaveText("Beta");
+    // Developer mode: off by default.
+    await expect(page.getByRole("switch", { name: /Developer mode/ })).toHaveAttribute(
+      "aria-checked",
+      "false"
+    );
     await expect(page.locator(".set-storage")).toHaveCount(0);
 
     // Storage: the list on its own, and no settings to reset.
@@ -381,6 +386,11 @@ test.describe("settings tabs", () => {
       "aria-checked",
       "true"
     );
+    await page.getByRole("switch", { name: /Developer mode/ }).click();
+    await expect(page.getByRole("switch", { name: /Developer mode/ })).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
 
     // PDF's reset touches the PDF tab only.
     await tab(page, "PDF").click();
@@ -411,6 +421,10 @@ test.describe("settings tabs", () => {
       "aria-checked",
       "false"
     );
+    await expect(page.getByRole("switch", { name: /Developer mode/ })).toHaveAttribute(
+      "aria-checked",
+      "false"
+    );
     await expect(page.locator(".set-reset")).toBeDisabled();
     await tab(page, "Books").click();
     await expect(page.locator(".set-theme[aria-label='Dark']")).toHaveAttribute("aria-checked", "true");
@@ -425,7 +439,7 @@ test.describe("settings tabs", () => {
           };
         })
     );
-    for (const k of ["readerPrefs", "pdfPages", "pdfView", "keepAwake", "textSelect", "stats"])
+    for (const k of ["readerPrefs", "pdfPages", "pdfView", "keepAwake", "textSelect", "stats", "dev"])
       expect(stored?.[k]).toBeUndefined();
   });
 });

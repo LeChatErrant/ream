@@ -19,3 +19,8 @@
 export const statsOn = (v) => v === "on" || v === "v2";
 // Which stats screen: 2 for "v2", else 1.
 export const statsVersion = (v) => (v === "v2" ? 2 : 1);
+
+// Developer mode: tools for checking what Ream stores, for now the stats
+// screens' "Stored data" section (src/devstats.js). Kept as ui.dev "on".
+// Not a beta feature — it never becomes a default.
+export const devOn = (v) => v === "on";

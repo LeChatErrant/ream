@@ -2602,6 +2602,24 @@ html { -webkit-tap-highlight-color: transparent; }
 .st-divider { display: flex; align-items: center; gap: 12px; margin: 38px 0 -6px; font: 400 11px var(--font-ui); color: var(--text-muted2); }
 .st-divider::before, .st-divider::after { content: ""; flex: 1; height: 1px; background: var(--border-2f); }
 
+/* Developer mode: stored data */
+.st-dev { margin-top: 44px; padding-top: 18px; border-top: 1px dashed var(--border-2f); }
+.st-dev__intro { margin: -4px 0 0; }
+.st-dev__sub { margin: 18px 0 2px; font: 600 12px var(--font-ui); color: var(--text-secondary); }
+.st-dev .info-trow__v { overflow-wrap: anywhere; text-align: right; font-variant-numeric: tabular-nums; }
+.st-dev__bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; font: 400 12px var(--font-ui); color: var(--text-muted2); font-variant-numeric: tabular-nums; }
+.st-dev__btn { flex: none; height: 30px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--surface); color: var(--text-secondary); font: 500 12.5px var(--font-ui); cursor: pointer; }
+.st-dev__btn:focus-visible { outline: 2px solid var(--text-muted); outline-offset: 1px; }
+.st-dev__status { display: block; min-height: 16px; margin-top: 4px; font: 400 11px var(--font-ui); color: var(--text-muted2); }
+.st-dev__days { margin-top: 4px; }
+.st-dev__day { border-top: 1px solid var(--border-hair); }
+.st-dev__day > summary { display: flex; justify-content: space-between; gap: 10px; padding: 10px 0; font: 400 12.5px var(--font-ui); color: var(--text-secondary); cursor: pointer; font-variant-numeric: tabular-nums; }
+.st-dev__sum { color: var(--text-muted2); text-align: right; }
+.st-dev__row { padding: 0 0 14px 10px; border-left: 2px solid var(--border-2f); margin-bottom: 10px; }
+.st-dev__book { padding-top: 2px; font: 500 12.5px var(--font-ui); color: var(--text-primary); }
+.st-dev__json { margin: 10px 0 0; padding: 10px; border-radius: 8px; background: var(--surface); color: var(--text-muted); font: 400 11px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.st-dev__more { width: 100%; margin-top: 10px; }
+
 /* Calendar */
 /* Squares grow to fill the width (--weeks columns, 3px apart, after the 10px
    day letters and a 6px gap), up to 24px so a short history stays calm. */

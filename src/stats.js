@@ -171,6 +171,12 @@ export function needsCounting(list) {
 
 export const hasAnyStats = () => rows.size > 0;
 
+/** The tracker as it stands, for developer mode: copies, never the live objects. */
+export function trackerState() {
+  const copy = (s) => s && { bookId: s.bookId, ms: s.ms, last: s.last, counted: s.counted };
+  return { live: copy(live), paused: copy(paused), fresh, unsaved: dirty.size, idleGap: IDLE_GAP, sessionMin: SESSION_MIN };
+}
+
 /** Pace to project with: the books' own tracked pace, else yours, else a default. */
 export function paceFor(bookIds) {
   return trackedPace(bookIds) || trackedPace() || DEFAULT_WPM / 60000;

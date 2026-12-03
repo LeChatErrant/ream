@@ -131,3 +131,49 @@ test("stats v2: a day, a week… and the average over a window", async ({ page }
   await expect(screen.locator(".st-avgpanel")).toBeVisible();
   await expect(screen.getByRole("tab", { name: "Day" })).toBeVisible();
 });
+
+test("developer mode: the stats screen ends with the rows it's drawn from", async ({ page }) => {
+  await openApp(page);
+  await importBook(page, "long.epub", "Long Road");
+  await seedReading(page);
+  await page.locator("#lib-settings").click();
+  await page.getByRole("tab", { name: "General" }).click();
+  await page.getByRole("switch", { name: /Show reading stats/ }).click();
+  await page.getByRole("switch", { name: /Developer mode/ }).click();
+  await expect(page.getByRole("switch", { name: /Developer mode/ })).toHaveAttribute("aria-checked", "true");
+  // Stored before the reload (the seeded rows are read at start).
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          new Promise((resolve) => {
+            const req = indexedDB.open("webnovel-reader");
+            req.onsuccess = () => {
+              const get = req.result.transaction("kv").objectStore("kv").get("ui");
+              get.onsuccess = () => {
+                req.result.close();
+                resolve(get.result?.dev);
+              };
+            };
+          })
+      )
+    )
+    .toBe("on");
+  await page.goBack();
+  await page.reload();
+  await page.locator("#lib-body .st-strip").click();
+  const dev = page.locator("#stats-screen .st-dev");
+  await expect(dev).toContainText("Stored data");
+  // 41 days of one row each: 40 × 30 min + 10 min = 20:10:00.
+  await expect(dev.locator(".st-dev__bar")).toContainText("41 rows · 41 days · 20:10:00");
+  await expect(dev.locator(".st-dev__day")).toHaveCount(30);
+  await dev.getByRole("button", { name: "Show all 41 days" }).click();
+  await expect(dev.locator(".st-dev__day")).toHaveCount(41);
+  // Today's day opens onto its fields, its hours and its JSON.
+  const day = dev.locator(".st-dev__day").first();
+  await expect(day.locator("summary")).toContainText("0:10:00 · 1 row");
+  await day.locator("summary").click();
+  await expect(day).toContainText("Long Road");
+  await expect(day).toContainText("21h 0:10:00");
+  await expect(day.locator(".st-dev__json")).toContainText('"ms": 600000');
+});

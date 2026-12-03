@@ -48,6 +48,11 @@ export function formatDuration(ms) {
   if (hrs >= 100) return `${Math.round(ms / 3600000).toLocaleString("en-US")} h`;
   return min ? `${hrs} h ${pad(min)}` : `${hrs} h`;
 }
+// Exact, to the second, for checking stored values: "1:42:05", "0:04:30".
+export function formatExact(ms) {
+  const s = Math.round(ms / 1000);
+  return `${Math.floor(s / 3600)}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
+}
 // Short form for chart labels: "19 h", "45 m".
 export function formatHoursShort(ms) {
   if (ms <= 0) return "";

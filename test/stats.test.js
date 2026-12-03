@@ -11,6 +11,7 @@ import {
   wordsThrough,
   addMonths,
   averageWindow,
+  formatExact,
 } from "../src/lib/stats.js";
 
 const at = (y, m, d, hh = 12) => new Date(y, m - 1, d, hh).getTime();
@@ -128,5 +129,14 @@ describe("average windows", () => {
       live: true,
     });
     expect(averageWindow("4w", null, "2026-12-03")).toBeNull();
+  });
+});
+
+describe("exact durations (developer mode)", () => {
+  it("gives h:mm:ss to the second", () => {
+    expect(formatExact(0)).toBe("0:00:00");
+    expect(formatExact(270_000)).toBe("0:04:30");
+    expect(formatExact(6_125_400)).toBe("1:42:05");
+    expect(formatExact(100 * 3600_000)).toBe("100:00:00");
   });
 });

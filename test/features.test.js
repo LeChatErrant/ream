@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { statsOn, statsVersion } from "../src/lib/features.js";
+import { statsOn, statsVersion, devOn } from "../src/lib/features.js";
 
 describe("beta features: reading stats", () => {
   it("is off unless switched on", () => {
@@ -13,5 +13,13 @@ describe("beta features: reading stats", () => {
     expect(statsVersion("on")).toBe(1);
     expect(statsVersion(undefined)).toBe(1);
     expect(statsVersion("v2")).toBe(2);
+  });
+});
+
+describe("developer mode", () => {
+  it("is off unless switched on", () => {
+    expect(devOn(undefined)).toBe(false);
+    expect(devOn(true)).toBe(false);
+    expect(devOn("on")).toBe(true);
   });
 });

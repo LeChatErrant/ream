@@ -1,0 +1,140 @@
+// =========================================================================
+// Developer mode (Settings → General, src/lib/features.js devOn): the stats
+// screens end with "Stored data", exactly what they are drawn from, so the
+// numbers can be checked against how you actually read.
+//
+// The tracker as it stands (the session being timed, or the one just left and
+// still resumable), then every row of the `stats` store for the screen's scope
+// — one per book per reading day (days turn at 4 AM) — newest day first, each
+// opening onto its fields to the second, its time by clock hour and its raw
+// JSON. "Copy JSON" puts the scope's rows on the clipboard.
+// =========================================================================
+import { h } from "./dom.js";
+import { bookById } from "./state.js";
+import { displayTitle } from "./reading.js";
+import { statRows, trackerState } from "./stats.js";
+import { formatExact, formatDay, dayDate } from "./lib/stats.js";
+
+const DAYS_SHOWN = 30; // then "Show all"
+const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+// What each stored field means (src/stats.js).
+const FIELDS = [
+  ["ms", "time read", formatExact],
+  ["paceMs", "time on unfinished chapters (pace)", formatExact],
+  ["words", "words credited", (v) => (v || 0).toLocaleString("en-US", { maximumFractionDigits: 1 })],
+  ["chapters", "chapters finished", String],
+  ["sessions", "sittings of a minute or more", String],
+  ["best", "longest sitting", formatExact],
+];
+
+const kv = (k, v) => h("div", { class: "info-trow" }, h("span", { class: "info-trow__k" }, k), h("span", { class: "info-trow__v" }, v));
+const titleOf = (id) => {
+  const b = bookById(id);
+  return b ? displayTitle(b) : `deleted book (${id})`;
+};
+const ago = (ts) => `${formatExact(Date.now() - ts)} ago`;
+
+function trackerTable() {
+  const t = trackerState();
+  const table = h("div", { class: "info-table st-table" });
+  const session = (s) => `${titleOf(s.bookId)} · ${formatExact(s.ms)}${s.counted ? "" : " (under a minute: not a sitting yet)"}`;
+  table.append(kv("Timing now", t.live ? `${session(t.live)} · last activity ${ago(t.live.last)}` : "nothing (no book open)"));
+  if (t.paused) {
+    const left = t.idleGap - (Date.now() - t.paused.last);
+    table.append(kv("Last session", `${session(t.paused)} · left ${ago(t.paused.last)} · ${left > 0 ? `resumes if reopened within ${formatExact(left)}` : "over"}`));
+  }
+  table.append(kv("Chapter on screen", t.fresh ? "unfinished — its time counts for the pace" : "finished — its time doesn't count for the pace"));
+  table.append(kv("Unsaved rows", String(t.unsaved)));
+  return table;
+}
+
+// A row as stored, one field a line — its 24 hours kept on one line.
+const rawJson = (r) => (r.hours ? JSON.stringify({ ...r, hours: "\u0000" }, null, 1).replace('"\\u0000"', JSON.stringify(r.hours)) : JSON.stringify(r, null, 1));
+
+// One stored row: its fields, its hours, its JSON.
+function rowDetail(r) {
+  const table = h("div", { class: "info-table st-table" });
+  for (const [k, what, fmt] of FIELDS) table.append(kv(`${k} · ${what}`, r[k] == null ? "—" : fmt(r[k])));
+  if (r.bf) table.append(kv("bf · backfilled", "yes — made from progress at a set pace, not timed"));
+  const hours = (r.hours || []).map((ms, i) => [i, ms]).filter(([, ms]) => ms > 0);
+  const sum = hours.reduce((n, [, ms]) => n + ms, 0);
+  table.append(
+    kv(
+      "hours · time by clock hour",
+      hours.length ? hours.map(([i, ms]) => `${String(i).padStart(2, "0")}h ${formatExact(ms)}`).join(" · ") + (Math.abs(sum - r.ms) >= 1000 ? ` (sum ${formatExact(sum)})` : "") : "none"
+    )
+  );
+  return h("div", { class: "st-dev__row" }, h("div", { class: "st-dev__book" }, titleOf(r.bookId)), table, h("pre", { class: "st-dev__json" }, rawJson(r)));
+}
+
+function dayItem(day, rows, today) {
+  const ms = rows.reduce((n, r) => n + r.ms, 0);
+  const bf = rows.some((r) => r.bf) ? " · backfilled" : "";
+  const name = `${DOW[dayDate(day).getDay()]}, ${formatDay(day, today)}`;
+  return h(
+    "details",
+    { class: "st-dev__day" },
+    h("summary", null, h("span", null, `${day} · ${name}`), h("span", { class: "st-dev__sum" }, `${formatExact(ms)} · ${rows.length} row${rows.length === 1 ? "" : "s"}${bf}`)),
+    ...rows.map(rowDetail)
+  );
+}
+
+/**
+ * The "Stored data" section for a stats screen: `ids` the scope's book ids
+ * (null: every row, those of deleted books included), `today` the reading day.
+ */
+export function devStatsSection(ids, today) {
+  const rows = statRows(ids).sort((a, b) => (a.day === b.day ? a.bookId.localeCompare(b.bookId) : a.day < b.day ? 1 : -1));
+  const perDay = new Map();
+  for (const r of rows) {
+    if (!perDay.has(r.day)) perDay.set(r.day, []);
+    perDay.get(r.day).push(r);
+  }
+  const total = rows.reduce((n, r) => n + r.ms, 0);
+  const bf = rows.filter((r) => r.bf).length;
+
+  const status = h("span", { class: "st-dev__status", role: "status" });
+  const copy = h(
+    "button",
+    {
+      class: "st-dev__btn",
+      type: "button",
+      onclick: async () => {
+        try {
+          await navigator.clipboard.writeText(JSON.stringify(rows, null, 1));
+          status.textContent = `Copied ${rows.length} rows`;
+        } catch {
+          status.textContent = "Couldn't copy — the browser refused the clipboard";
+        }
+      },
+    },
+    "Copy JSON"
+  );
+
+  const list = h("div", { class: "st-dev__days" });
+  const days = [...perDay];
+  const show = (n) => {
+    list.innerHTML = "";
+    for (const [day, rs] of days.slice(0, n)) list.append(dayItem(day, rs, today));
+    if (days.length > n) list.append(h("button", { class: "st-dev__btn st-dev__more", type: "button", onclick: () => show(days.length) }, `Show all ${days.length} days`));
+  };
+  show(DAYS_SHOWN);
+
+  return h(
+    "section",
+    { class: "st-section st-dev" },
+    h("div", { class: "st-head" }, h("span", { class: "lib-label" }, "Stored data"), h("span", { class: "st-head__aside" }, "developer mode")),
+    h("p", { class: "st-note st-dev__intro" }, "What these stats are drawn from: one row per book per reading day (days turn at 4 AM). Times are h:mm:ss."),
+    h("div", { class: "st-dev__sub" }, "Tracker"),
+    trackerTable(),
+    h("div", { class: "st-dev__sub" }, "Rows"),
+    h(
+      "div",
+      { class: "st-dev__bar" },
+      h("span", null, `${rows.length} rows · ${perDay.size} days · ${formatExact(total)}${bf ? ` · ${bf} backfilled` : ""}`),
+      copy
+    ),
+    status,
+    list
+  );
+}

@@ -16,7 +16,8 @@ import { readingDay, dayKey, addDays, daysBetween, weekStart, dayDate, formatDur
 import { statRows, needsCounting, paceFor, trackedPace, hasAnyStats, flushStats } from "./stats.js";
 import { displayTitle, bookPercent, seriesVolumes, seriesPercent, currentVolume, absChapterNum, volumeNumber, wordsRead, bookIsStarted, volumeChapterOffset } from "./reading.js";
 import { go } from "./router.js";
-import { statsVersion } from "./lib/features.js";
+import { statsVersion, devOn } from "./lib/features.js";
+import { devStatsSection } from "./devstats.js";
 import { renderOverall2, renderBook2, resetStats2 } from "./statsview2.js";
 
 const MIN_DAY_MS = 60 * 1000; // a day counts as "read" from a minute on
@@ -291,6 +292,9 @@ export function renderStats(kind, id, { keep = false } = {}) {
   const v2 = statsVersion(ui.stats) === 2;
   if (scope.kind === "all") (v2 ? renderOverall2 : renderOverall)(content, scope);
   else (v2 ? renderBook2 : renderBook)(content, scope);
+  // Developer mode: the rows all of the above is drawn from (every row on the
+  // overall screen, deleted books' included).
+  if (devOn(ui.dev)) content.append(devStatsSection(scope.kind === "all" ? null : idsOf(scope), today()));
   root.scrollTop = keep ? scroll : 0;
 }
 
