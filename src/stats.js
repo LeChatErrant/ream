@@ -12,7 +12,11 @@
 // row per book per reading day in the `stats` store: { id: "day|bookId", day,
 // bookId, ms, paceMs (time spent on chapters not yet finished — what the pace
 // is measured on, so re-reading doesn't slow it), words, chapters, sessions,
-// best (longest session, ms), hours[24] }.
+// best (longest session, ms), hours[24], log }. `log` lists the day's
+// sessions for checking (developer mode, src/devstats.js): [{ from, to, ms }]
+// — first and last moment timed, and the time counted in between (a resumed
+// session stays one entry; one running past 4 AM goes on in the next day's
+// row). Rows from before Dec 4, 2026 have none.
 //
 // Reading from Aug 24 to Nov 24, 2026 (before tracking) was backfilled once
 // as rows flagged `bf: 1` — generated from progress at a set pace, so they
@@ -27,13 +31,14 @@ const IDLE_GAP = 3 * 60 * 1000; // longer than any screen takes to read
 const TAIL_CREDIT = 60 * 1000; // the last screen before leaving, at most
 const SESSION_MIN = 60 * 1000; // a session counts once it lasts a minute
 const SAVE_DELAY = 20 * 1000;
+const LOG_MAX = 200; // sessions logged per row, at most
 const DEFAULT_WPM = 250; // until your own pace is measured
 const MIN_PACE_MS = 20 * 60 * 1000; // tracked time needed to trust a pace
 
 const rows = new Map(); // id → row
 const dirty = new Set();
 let saveTimer = 0;
-let live = null; // the session being timed: { bookId, last, ms, counted }
+let live = null; // the session being timed: { bookId, start, last, ms, counted, entry, entryRow }
 let paused = null; // the session just left, resumable for IDLE_GAP
 let fresh = true; // the chapter on screen isn't finished yet (see setChapterFresh)
 
@@ -67,6 +72,23 @@ function creditTime(ms, now) {
     live.counted = true;
     r.sessions++;
   }
+  logSession(r, ms, now);
+}
+
+// The session's entry in this row's log: started at the session's first
+// activity — or, carried over into a new reading day, at this stretch.
+function logSession(r, ms, now) {
+  let e = live.entryRow === r.id ? live.entry : null;
+  if (!e) {
+    if (!r.log) r.log = [];
+    if (r.log.length >= LOG_MAX) return;
+    e = { from: live.entry || live.start == null ? now - ms : live.start, to: now, ms: 0 };
+    r.log.push(e);
+    live.entry = e;
+    live.entryRow = r.id;
+  }
+  e.to = now;
+  e.ms += ms;
 }
 
 /** A scroll or tap in the reader: time since the last one was reading. */
@@ -78,7 +100,7 @@ export function noteActivity(bookId) {
     endSession(false);
     // Back on the same book within a few minutes (a lock, a notification):
     // the same sitting — the time away isn't counted, the session goes on.
-    live = paused && paused.bookId === bookId && now - paused.last <= IDLE_GAP ? paused : { bookId, ms: 0, counted: false };
+    live = paused && paused.bookId === bookId && now - paused.last <= IDLE_GAP ? paused : { bookId, start: now, ms: 0, counted: false };
     paused = null;
   }
   live.last = now;
@@ -173,7 +195,7 @@ export const hasAnyStats = () => rows.size > 0;
 
 /** The tracker as it stands, for developer mode: copies, never the live objects. */
 export function trackerState() {
-  const copy = (s) => s && { bookId: s.bookId, ms: s.ms, last: s.last, counted: s.counted };
+  const copy = (s) => s && { bookId: s.bookId, start: s.start, ms: s.ms, last: s.last, counted: s.counted };
   return { live: copy(live), paused: copy(paused), fresh, unsaved: dirty.size, idleGap: IDLE_GAP, sessionMin: SESSION_MIN };
 }
 

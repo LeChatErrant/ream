@@ -61,9 +61,13 @@ Everything runs locally in the browser — no book ever leaves your device.
     "This week" strip, the card on each book's page and the stats screens;
     once on, **Stats screen** picks **V1** or **V2** (see Reading stats); and
     **Developer mode** (off by default) — the stats screens then end with
-    **Stored data**: the tracker's current state and every row of the
-    `stats` store for that screen, by day, to the second, with its time by
-    clock hour, its raw JSON and a **Copy JSON** button (`src/devstats.js`)
+    **Stored data**: the tracker's current state, the last sessions in plain
+    words ("Reading session · Long Road · 21:04 → 21:12 · 8 min"), and every
+    row of the `stats` store for that screen, by day — a summary sentence,
+    its sessions, its fields to the second, its time by clock hour, its raw
+    JSON — with a **Copy JSON** button (`src/devstats.js`). Sessions are
+    logged (each day's row keeps their start, end and time read) from
+    Dec 4, 2026 on
   - **Storage** — no settings. First **Backup**: when the last one was made
     (*Due* after two weeks — the Library footer then reminds you too), a
     **Full backup** (books, covers and all your reading in one `.zip`; the

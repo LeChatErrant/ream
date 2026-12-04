@@ -1,7 +1,17 @@
 // The second version of the stats screen (src/statsview2.js), picked in
 // Settings → General: how much in a given day / week / month / year, and how
 // much on average over a window — fed by 40 days of seeded reading.
-import { test, expect, openApp, importBook, tile, startReading, leaveReader } from "./helpers.js";
+import {
+  test,
+  expect,
+  openApp,
+  importBook,
+  tile,
+  startReading,
+  leaveReader,
+  chapterTitle,
+  scrollChapter,
+} from "./helpers.js";
 
 // 30 min a day for the 40 days before today, 10 min today, as the tracker
 // stores them (src/stats.js): one row per book per reading day (4 AM turn).
@@ -176,4 +186,46 @@ test("developer mode: the stats screen ends with the rows it's drawn from", asyn
   await expect(day).toContainText("Long Road");
   await expect(day).toContainText("21h 0:10:00");
   await expect(day.locator(".st-dev__json")).toContainText('"ms": 600000');
+});
+
+test("developer mode: each reading session is logged, in plain words", async ({ page, allowedErrors }) => {
+  // The fake clock is a script Playwright injects into every frame; the
+  // chapter's sandbox refuses it (as it should any script).
+  allowedErrors.push(/Blocked script execution in 'about:srcdoc'/);
+  await page.clock.install();
+  await page.clock.resume();
+  await openApp(page);
+  await importBook(page, "long.epub", "Long Road");
+  await page.locator("#lib-settings").click();
+  await page.getByRole("tab", { name: "General" }).click();
+  await page.getByRole("switch", { name: /Show reading stats/ }).click();
+  await page.getByRole("switch", { name: /Developer mode/ }).click();
+  await expect(page.getByRole("switch", { name: /Developer mode/ })).toHaveAttribute("aria-checked", "true");
+  await page.goBack();
+
+  // Five minutes of reading: a scroll every 30 s (under the 3-minute idle gap).
+  await startReading(page, "Long Road");
+  await expect(chapterTitle(page)).toHaveText("Chapter 1");
+  for (let i = 1; i <= 10; i++) {
+    await page.clock.fastForward(30_000);
+    await scrollChapter(page, i / 12);
+  }
+  await leaveReader(page);
+
+  await page.locator("#lib-body .st-strip").click();
+  const dev = page.locator("#stats-screen .st-dev");
+  const last = dev.locator(".st-dev__log").first().locator(".st-dev__entry");
+  await expect(last).toHaveCount(1);
+  await expect(last).toContainText(/Today · Reading session · Long Road · \d\d:\d\d → \d\d:\d\d · [45] min/);
+  await expect(last.locator(".st-dev__exact")).toHaveText(/^0:0[45]:\d\d$/);
+  // The day's row tells the same in a sentence, and lists the session.
+  const day = dev.locator(".st-dev__day").first();
+  await day.locator("summary").click();
+  await expect(day.locator(".st-dev__summary")).toHaveText(
+    /^Read [45] min in 1 sitting \(longest [45] min\), between \d\d:00 and \d\d:00\./
+  );
+  await expect(day.locator(".st-dev__entry")).toContainText(
+    /Reading session · \d\d:\d\d → \d\d:\d\d · [45] min/
+  );
+  await expect(day.locator(".st-dev__json")).toContainText('"log": [');
 });
