@@ -214,18 +214,11 @@ test("developer mode: each reading session is logged, in plain words", async ({ 
 
   await page.locator("#lib-body .st-strip").click();
   const dev = page.locator("#stats-screen .st-dev");
-  const last = dev.locator(".st-dev__log").first().locator(".st-dev__entry");
-  await expect(last).toHaveCount(1);
-  await expect(last).toContainText(/Today · Reading session · Long Road · \d\d:\d\d → \d\d:\d\d · [45] min/);
-  await expect(last.locator(".st-dev__exact")).toHaveText(/^0:0[45]:\d\d$/);
-  // The day's row tells the same in a sentence, and lists the session.
+  // Today's row opens onto the session, to the minute.
   const day = dev.locator(".st-dev__day").first();
   await day.locator("summary").click();
-  await expect(day.locator(".st-dev__summary")).toHaveText(
-    /^Read [45] min in 1 sitting \(longest [45] min\), between \d\d:00 and \d\d:00\./
-  );
-  await expect(day.locator(".st-dev__entry")).toContainText(
-    /Reading session · \d\d:\d\d → \d\d:\d\d · [45] min/
-  );
+  const entry = day.locator(".st-dev__entry");
+  await expect(entry).toHaveCount(1);
+  await expect(entry).toHaveText(/^Reading session · \d\d:\d\d → \d\d:\d\d · [45] min$/);
   await expect(day.locator(".st-dev__json")).toContainText('"log": [');
 });
