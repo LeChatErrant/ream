@@ -47,7 +47,8 @@ import { importFiles, pickFiles, createBook } from "./import.js";
 import { mountBrandMarks } from "./brand.js";
 import { ensurePersistentStorage, keepAwake } from "./device.js";
 import { snapshotOnUpdate } from "./backup.js";
-import { mountSettingsButton } from "./settings.js";
+import { mountSettingsButton, cloudSignedIn } from "./settings.js";
+import { finishCloudSignIn } from "./cloud.js";
 import { preloadReaderFace } from "./readerprefs.js";
 import { loadStats, endSession } from "./stats.js";
 import { refreshStats } from "./statsview.js";
@@ -228,6 +229,8 @@ async function migrateLegacy() {
     console.warn("State load failed:", err);
   }
   go({ route: "library" }, false);
+  // Back from dropbox.com with a sign-in to finish (src/cloud.js).
+  finishCloudSignIn().then((r) => r && cloudSignedIn(r));
   refreshInstallNote();
   ensurePersistentStorage();
   // Load the reading face while the library is up, so the first chapter

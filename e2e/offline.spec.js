@@ -1,13 +1,13 @@
 // The PWA promises: after one visit the app opens and reads with no network at
 // all, and a new version waits to be applied — it never swaps itself in
-// mid-read. These run the real service worker, served from dist/ by a tiny
+// mid-read. These run the real service worker, served from dist-e2e/ by a tiny
 // server of our own so a test can publish a "new version" of sw.js.
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { test, expect, importBook, startReading, chapter, chapterTitle } from "./helpers.js";
 
-const DIST = new URL("../dist/", import.meta.url).pathname;
+const DIST = new URL("../dist-e2e/", import.meta.url).pathname; // the build the suite serves (playwright.config.js)
 const TYPES = {
   ".html": "text/html",
   ".js": "text/javascript",

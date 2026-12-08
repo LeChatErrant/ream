@@ -83,8 +83,15 @@ Everything runs locally in the browser — no book ever leaves your device.
     it without asking (*Save somewhere else* to pick again; the picker comes
     back by itself if the browser won't let Ream write there any more), the
     share sheet on iPhone / iPad (the button becomes *Save backup*; *Save to
-    Files* → iCloud Drive), a download otherwise. Then **Restore**: *From a
-    backup file* — also from the empty Library ("New phone? Restore from a
+    Files* → iCloud Drive), a download otherwise. **Cloud** (only in a build
+    given the services' public client ids, `VITE_GOOGLE_CLIENT_ID` /
+    `VITE_DROPBOX_APP_KEY`): connect Google Drive (Google's sign-in window,
+    `drive.file` access: Ream sees only its own *Ream backups* folder) or
+    Dropbox (sign in on dropbox.com and come back; an app folder, renewed
+    without asking), and *Back up now* sends a new dated file there — the
+    last 10 of each kind are kept; *Save to a file instead* still makes a
+    file (`src/cloud.js`, `src/lib/cloud.js`). Then **Restore**: *From a
+    backup file*, *From Google Drive / Dropbox* when connected — also from the empty Library ("New phone? Restore from a
     backup"), or by importing a backup `.zip` like a book. The restore sheet
     says what the file holds and lets you leave parts out: books (one by
     one, under *Choose*), reading progress, reading stats, settings,
@@ -210,7 +217,8 @@ Workbox service worker that precaches the whole app shell.
 The service worker needs HTTPS, so host the built `dist/` on any free static
 host, then "Add to Home Screen". After the first load the app runs with **no
 network at all** — your books are opened locally from the phone's Files /
-iCloud Drive / Downloads and kept in the browser; nothing is ever uploaded.
+iCloud Drive / Downloads and kept in the browser; nothing is ever uploaded
+(unless you connect a cloud for backups — then only the backups go there).
 
 Pick one (run from the project root after `npm run build`):
 
@@ -255,9 +263,10 @@ one concern:
 - `src/readbar.js` — the phone's auto-hiding bottom bar (chapter steps, top / end)
 - `src/settings.js` — the Settings screen (from the Library): its tabs and live previews
 - `src/storage.js` — measures what Ream keeps on the device, part by part (Settings → Storage)
-- `src/backup.js` — backup files (make, save, restore) and the safety copies;
-  `src/restore.js` — the restore sheet (choosing what comes back)
-  taken before each update and restore (their own database, `ream-safety`)
+- `src/backup.js` — backup files (make, save, restore) and the safety copies
+  taken before each update and restore (their own database, `ream-safety`);
+  `src/restore.js` — the restore sheet (choosing what comes back);
+  `src/cloud.js` — the Google Drive / Dropbox connection (sign-in, tokens)
 - `src/readerprefs.js` — the reading settings applied to the reader: theme +
   override CSS per chapter, the reading face loaded once for every chapter,
   chrome colours, layout key, keeping your place
@@ -266,7 +275,8 @@ one concern:
 - `src/lib/` — pure, unit-tested helpers (`text`, `chapters`, `format` math,
   `reader-prefs`: the reading settings → CSS, `pdf-view`: a PDF's trim / fit
   maths, `sample-pdf`: the Settings preview's PDF, `backup`: what a backup
-  holds and how it is laid back, `zip`: the backup file's ZIP, `features`:
+  holds and how it is laid back, `zip`: the backup file's ZIP, `cloud`: the
+  Drive / Dropbox APIs, `features`:
   the beta switches)
 - `src/style.css` — app chrome (top bar, drawer, landing) — the phone design
 - `src/wide.css` — tablet / desktop layer on top of it (min-width queries only)
@@ -290,7 +300,10 @@ npm run check     # all of the above, as CI runs them
 The end-to-end suite (`e2e/`) builds the app, serves it with `vite preview`
 and drives it like a reader would: importing good and broken files, reading,
 chapter navigation, resuming after a reload or a closed tab, series, PDFs,
-stats, the reading settings, backups and safety copies, and the service worker (offline reading, the update banner). The books
+stats, the reading settings, backups and safety copies, cloud backups
+(against stand-ins for Google and Dropbox in `e2e/cloud-fakes.js`), and the
+service worker (offline reading, the update banner). It builds into
+`dist-e2e/` with test client ids, so they never reach the published `dist/`. The books
 it imports are generated on the fly by `e2e/fixtures/make.mjs`. Any error the
 page logs fails the test. First run: `npx playwright install chromium`.
 

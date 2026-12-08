@@ -11,6 +11,7 @@ export default [
   {
     ignores: [
       "dist/**",
+      "dist-e2e/**",
       "dev-dist/**",
       "node_modules/**",
       "design_handoff*/**",

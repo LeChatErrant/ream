@@ -3207,6 +3207,7 @@ button.st-cal__day { cursor: pointer; -webkit-tap-highlight-color: transparent; 
 .bk-note__check { flex: none; margin-top: 2px; }
 .bk-change { appearance: none; padding: 0; border: 0; background: none; color: var(--text-secondary); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .bk-change:disabled { opacity: 0.5; cursor: default; }
+.bk-note--place { margin-top: -6px; }
 /* Restore: the safety copies fold away behind one row. */
 .bk-snaps { appearance: none; width: 100%; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
 .bk-snaps:active { background: var(--row-current); }

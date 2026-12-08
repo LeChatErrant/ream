@@ -40,17 +40,21 @@ import { statsOn, statsVersion, devOn } from "./lib/features.js";
 import { PDF_CHAPTERS_VERSION } from "./lib/pdf.js";
 import { makeSamplePdf } from "./lib/sample-pdf.js";
 import { markSvg, MARK_W, MARK_H } from "./lib/ream-mark.js";
-import { showConfirmSheet, showNoticeSheet } from "./sheets.js";
+import { showConfirmSheet, showNoticeSheet, showActionSheet } from "./sheets.js";
 import { storagePersisted, requestPersistentStorage } from "./device.js";
 import { measureStorage } from "./storage.js";
 import { largestBooks, partShares } from "./lib/storage.js";
 import { formatBytes } from "./lib/format.js";
 import {
-  KIND, saveMethod, saveAdvice, pickSaveTarget, makeBackup, deliverBackup, loadPlaces, rememberedPlace, isRememberedPlace,
+  KIND, saveMethod, saveAdvice, pickSaveTarget, makeBackup, deliverBackup, loadPlaces, rememberedPlace, isRememberedPlace, recordBackup,
   listSnapshots, restoreSnapshot, loadLastBackup, lastBackup, backupState, onBackupChange,
 } from "./backup.js";
 import { agoLabel } from "./lib/backup.js";
-import { chooseBackupFile, backupInput } from "./restore.js";
+import { chooseBackupFile, backupInput, restoreFromFile } from "./restore.js";
+import {
+  cloudServices, cloudConnected, loadCloud, onCloudChange, preloadGoogle, connectCloud, disconnectCloud, readyCloud,
+  uploadToCloud, listCloudBackups, downloadFromCloud,
+} from "./cloud.js";
 import { READER_THEME_CSS, readerPrefs, pdfThemed, pdfColors, pdfView, restyleReader } from "./readerprefs.js";
 
 const THEME_LABEL = { dark: "Dark", sepia: "Sepia", light: "Light", black: "Black" };
@@ -175,7 +179,8 @@ export function mountSettingsButton() {
   el.backupNote.addEventListener("click", () => openSettingsTab("storage"));
   loadLastBackup().then(refreshBackupNote);
   onBackupChange(refreshBackupNote);
-  loadPlaces().catch(() => {});
+  loadCloud();
+  onCloudChange(() => tab === "storage" && renderList());
 }
 
 /** Open Settings on one of its tabs. */
@@ -316,7 +321,15 @@ function showTab(id, { focus = true } = {}) {
   body.setAttribute("aria-labelledby", `set-tab-${id}`);
   paintPreview();
   if (id === "pdf") mountPdfPreview();
-  if (id === "storage") (refreshStorage(), refreshSnapshots());
+  if (id === "storage") {
+    refreshStorage();
+    refreshSnapshots();
+    // Where the last backups were saved (file handles: read only here and in
+    // the tap — never at launch).
+    loadPlaces().catch(() => {});
+    // Google's sign-in window must open inside a tap: have its script ready.
+    if (cloudServices().some((c) => c.id === "gdrive") && navigator.onLine !== false) preloadGoogle().catch(() => {});
+  }
   renderList();
   list.scrollTop = 0;
 }
@@ -781,7 +794,7 @@ function storageSections() {
   }
 
   const largest = largestBooks(books);
-  const out = [backupSection(), restoreSection(), section("Storage", h("div", { class: "set-card" }, meter, keep)), detail];
+  const out = [backupSection(), cloudSection(), restoreSection(), section("Storage", h("div", { class: "set-card" }, meter, keep)), detail];
   if (largest.length > 1) {
     out.push(
       section(
@@ -852,18 +865,22 @@ function paintBusy() {
   if (bar) bar.style.width = `${bk.busy.pct}%`;
   list?.querySelector(".bk-progress")?.setAttribute("aria-valuenow", String(bk.busy.pct));
 }
-const busyText = () => (bk.busy.kind === "restore" ? "Restoring…" : "Preparing…") + ` ${bk.busy.pct} %`;
+const BUSY = { upload: "Uploading…", download: "Downloading…", list: "Looking…" };
+const busyText = () => (BUSY[bk.busy.phase] || (bk.busy.kind === "restore" ? "Restoring…" : "Preparing…")) + ` ${bk.busy.pct} %`;
 
 function setNote(text, error = false) {
   bk.note = text;
   bk.error = error;
 }
 
-// A backup: ask where (picker devices — or go over the file saved to last
-// time) inside the tap, then make it, then hand it over — or wait for the tap
-// that shares it (iPhone / iPad). `fresh`: ask where even so ("Change").
-async function startBackup(kind, { fresh = false } = {}) {
+// A backup: to the connected cloud — or ask where (picker devices — or go
+// over the file saved to last time) inside the tap, then make it, then hand
+// it over — or wait for the tap that shares it (iPhone / iPad). `fresh`: ask
+// where even so ("Save somewhere else"); `toFile`: a file this once, cloud or not.
+async function startBackup(kind, { fresh = false, toFile = false } = {}) {
   if (bk.busy) return;
+  const cloud = !toFile && cloudConnected();
+  if (cloud) return startCloudBackup(kind, cloud);
   const handle = await pickSaveTarget(kind, { fresh }); // first: it must open inside the tap
   if (handle === null) return;
   bk.busy = { kind, pct: 0 };
@@ -885,6 +902,36 @@ async function startBackup(kind, { fresh = false } = {}) {
     bk.busy = null;
     setNote(`The backup couldn’t be made: ${err?.message || err}`, true);
   }
+  renderList();
+}
+async function startCloudBackup(kind, cloud) {
+  try {
+    await readyCloud(); // first: Google's window must open inside the tap
+  } catch (err) {
+    setNote(err?.message || String(err), true);
+    renderList();
+    return;
+  }
+  bk.busy = { kind, pct: 0 };
+  bk.ready = null;
+  setNote(null);
+  renderList();
+  const step = (from, span) => (f) => {
+    bk.busy.pct = Math.min(100, Math.round(from + f * span));
+    paintBusy();
+  };
+  try {
+    const file = await makeBackup(kind, { onProgress: step(0, 40) });
+    bk.busy.phase = "upload";
+    paintBusy();
+    await uploadToCloud(file, kind, { onProgress: step(40, 60) });
+    await recordBackup(kind, file.size);
+    setNote(`Sent to ${cloud.where} (${formatBytes(file.size)}).`);
+  } catch (err) {
+    console.warn("Cloud backup:", err);
+    setNote(`The backup didn’t reach ${cloud.label}: ${err?.message || err}`, true);
+  }
+  bk.busy = null;
   renderList();
 }
 async function shareReady() {
@@ -1022,14 +1069,29 @@ function backupSection() {
         { class: "bk-note" + (bk.error ? " is-err" : done ? " is-done" : ""), role: "status", "data-key": "backup:note" },
         done ? h("span", { class: "bk-note__check", "aria-hidden": "true", html: CHECK }) : null,
         bk.ready ? "Ready — tap Save to choose where it goes." : bk.note || placeLine()
-      )
+      ),
+      // After a backup the note says how it went; where the next one goes stays in view.
+      bk.note && !bk.ready && !busy && hasPlace() ? h("p", { class: "bk-note bk-note--place" }, placeLine()) : null
     )
   );
 }
 
 // Under the button: where the backup goes. Once a file was picked (Chrome),
 // the next one goes over it — with a way to choose another place.
+const hasPlace = () => !!(cloudConnected() || rememberedPlace(bk.kind));
 function placeLine() {
+  const cloud = cloudConnected();
+  if (cloud)
+    return h(
+      "span",
+      { "data-key": "backup:place" },
+      `Goes to ${cloud.where}, as a new file — the last 10 are kept. `,
+      h(
+        "button",
+        { class: "bk-change", type: "button", "data-key": "backup:to-file", disabled: !!bk.busy, onclick: () => startBackup(bk.kind, { toFile: true }) },
+        "Save to a file instead"
+      )
+    );
   const name = rememberedPlace(bk.kind);
   if (!name) return saveAdvice();
   return h(
@@ -1042,6 +1104,106 @@ function placeLine() {
       "Save somewhere else"
     )
   );
+}
+
+// ---- Cloud ------------------------------------------------------------------
+// Connect one service (src/cloud.js); then Back up now sends there, and
+// Restore can fetch from there. Shown only when this build knows a service.
+const CLOUD_HINT = {
+  gdrive: "Backups go to a “Ream backups” folder in your Drive. Ream sees only the files it makes.",
+  dropbox: "Backups go to Dropbox › Apps › Ream. Ream sees nothing else in your Dropbox.",
+};
+function cloudSection() {
+  const services = cloudServices();
+  if (!services.length) return null;
+  const on = cloudConnected();
+  const rows = on
+    ? [
+        h(
+          "div",
+          { class: "set-row", "data-key": `cloud:${on.id}` },
+          rowHead(`${on.label}${on.account ? ` · ${on.account}` : ""}`, `Connected. ${CLOUD_HINT[on.id]}`),
+          h("button", { class: "set-btn", type: "button", "data-key": "cloud:disconnect", disabled: !!bk.busy, onclick: askDisconnect }, "Disconnect")
+        ),
+      ]
+    : services.map((c) =>
+        h(
+          "div",
+          { class: "set-row", "data-key": `cloud:${c.id}` },
+          rowHead(c.label, CLOUD_HINT[c.id]),
+          h("button", { class: "set-btn", type: "button", "data-key": `cloud:connect:${c.id}`, disabled: !!bk.busy, onclick: () => connect(c) }, "Connect")
+        )
+      );
+  return section("Cloud", h("div", { class: "set-card" }, rows));
+}
+async function connect(c) {
+  try {
+    const on = await connectCloud(c.id); // Dropbox leaves for dropbox.com here
+    setNote(`Connected to ${on.label}${on.account ? ` as ${on.account}` : ""}. Back up now sends there.`);
+  } catch (err) {
+    console.warn("Connect:", err);
+    setNote(err?.message || String(err), true);
+  }
+  renderList();
+}
+async function askDisconnect() {
+  const on = cloudConnected();
+  if (!on) return;
+  const ok = await showConfirmSheet(
+    `Disconnect ${on.label}?`,
+    `Backups go back to being saved as files. The backups already in ${on.label} stay there.`,
+    "Disconnect"
+  );
+  if (!ok) return;
+  await disconnectCloud();
+  setNote(null);
+  renderList();
+}
+/** A cloud sign-in came back (Dropbox, at launch): show how it went on Storage. */
+export function cloudSignedIn({ ok, message }) {
+  setNote(ok ? `${message} Back up now sends there.` : message, !ok);
+  openSettingsTab("storage");
+}
+async function chooseCloudBackup() {
+  const cloud = cloudConnected();
+  if (bk.busy || !cloud) return;
+  let list;
+  try {
+    list = await listCloudBackups();
+  } catch (err) {
+    await showNoticeSheet(`Couldn’t look in ${cloud.label}`, err?.message || String(err));
+    renderList();
+    return;
+  }
+  if (!list.length) {
+    await showNoticeSheet("No backups there yet", `There’s no Ream backup in ${cloud.where} yet.`);
+    return;
+  }
+  showActionSheet(
+    list.slice(0, 12).map((e) => ({ label: `${e.name.replace(/\.zip$/i, "")} · ${formatBytes(e.size)}`, onClick: () => fetchAndRestore(e, cloud) })),
+    { title: `Restore from ${cloud.label}` }
+  );
+}
+async function fetchAndRestore(entry, cloud) {
+  bk.busy = { kind: "restore", pct: 0, phase: "download" };
+  renderList();
+  let file;
+  try {
+    file = await downloadFromCloud(entry, {
+      onProgress: (f) => {
+        bk.busy.pct = Math.min(100, Math.round(f * 100));
+        paintBusy();
+      },
+    });
+  } catch (err) {
+    bk.busy = null;
+    renderList();
+    await showNoticeSheet(`Couldn’t fetch it from ${cloud.label}`, err?.message || String(err));
+    return;
+  }
+  bk.busy = null;
+  renderList();
+  await restoreFromFile(file);
 }
 
 // Restore: from a backup file, or back to one of the safety copies Ream keeps
@@ -1059,6 +1221,16 @@ function restoreSection() {
       ? null
       : h("button", { class: "set-btn", type: "button", "data-key": "backup:restore", disabled: !!busy, onclick: chooseBackupFile }, "Choose file…")
   );
+  const cloud = cloudConnected();
+  const cloudRow =
+    cloud && !restoring
+      ? h(
+          "div",
+          { class: "set-row", "data-key": "backup:cloud-restore-row" },
+          rowHead(`From ${cloud.label}`, "The backups Ream sent there."),
+          h("button", { class: "set-btn", type: "button", "data-key": "backup:cloud-restore", disabled: !!busy, onclick: chooseCloudBackup }, "Choose…")
+        )
+      : null;
   const n = list_?.length;
   const toggleRow = h(
     "button",
@@ -1104,7 +1276,7 @@ function restoreSection() {
           ];
   return section(
     "Restore",
-    h("div", { class: "set-card" }, restoring ? h("div", { class: "bk-restoring" }, progressBar()) : fileRow, toggleRow, ...snapRows)
+    h("div", { class: "set-card" }, restoring ? h("div", { class: "bk-restoring" }, progressBar()) : fileRow, cloudRow, toggleRow, ...snapRows)
   );
 }
 

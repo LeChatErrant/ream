@@ -63,8 +63,10 @@ async function safety(store, mode, fn) {
     };
   });
 }
-const metaGet = (k) => safety("meta", "readonly", (os) => os.get(k));
-const metaSet = (k, v) => safety("meta", "readwrite", (os) => os.put(v, k));
+// Also where src/cloud.js keeps the connected service.
+export const metaGet = (k) => safety("meta", "readonly", (os) => os.get(k));
+export const metaSet = (k, v) => safety("meta", "readwrite", (os) => os.put(v, k));
+export const metaDelete = (k) => safety("meta", "readwrite", (os) => os.delete(k));
 
 // ---- What's here ------------------------------------------------------------
 function localPairs() {
@@ -109,6 +111,8 @@ async function noteBackup(kind, bytes, rec = {}) {
   await metaSet("lastBackup", last).catch(() => {});
   for (const fn of listeners) fn();
 }
+/** Record a backup made elsewhere than deliverBackup (one sent to the cloud). */
+export const recordBackup = (kind, bytes) => noteBackup(kind, bytes);
 /** Where backups stand here (src/lib/backup.js backupStatus). */
 export const backupState = () => backupStatus({ last: lastBackup(), books, progress: Object.values(progressMap) });
 
@@ -151,7 +155,7 @@ const reused = new WeakSet(); // handles handed out from memory, not from the pi
 const pickerName = (kind) => (kind === KIND.data ? "Ream reading data.zip" : "Ream backup.zip");
 const isHandle = (h) => h?.kind === "file" && typeof h.createWritable === "function";
 
-/** Load the remembered places (at launch, so a tap finds them at once). */
+/** Load the remembered places (when Storage is shown, so a tap finds them at once). */
 export async function loadPlaces() {
   for (const kind of [KIND.full, KIND.data]) {
     if (kind in places) continue;
@@ -168,7 +172,7 @@ async function rememberPlace(kind, handle) {
 }
 async function forgetPlace(kind) {
   places[kind] = null;
-  await safety("meta", "readwrite", (os) => os.delete(placeKey(kind))).catch(() => {});
+  await metaDelete(placeKey(kind)).catch(() => {});
 }
 
 /**

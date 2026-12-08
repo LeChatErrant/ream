@@ -26,8 +26,13 @@ export default defineConfig({
     { name: "phone", use: { ...devices["Pixel 7"] } },
     { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } } },
   ],
+  // Built into its own folder (never dist/, which CI publishes), with stand-in
+  // ids for the cloud services so their screens show; every call to them is
+  // answered by fakes inside the tests (e2e/cloud.spec.js, helpers.js).
   webServer: {
-    command: `npm run build -- --logLevel warn && npx vite preview --port ${PORT} --strictPort`,
+    command:
+      `VITE_DROPBOX_APP_KEY=test-dropbox-key VITE_GOOGLE_CLIENT_ID=test-google-client ` +
+      `npm run build -- --logLevel warn --outDir dist-e2e && npx vite preview --port ${PORT} --strictPort --outDir dist-e2e`,
     url: `http://localhost:${PORT}/`,
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,
