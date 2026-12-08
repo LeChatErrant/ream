@@ -1109,19 +1109,28 @@ function weekBars(week) {
   return bars;
 }
 
-function stripButton(value, sub, week, onclick) {
+// `key` (the Library's quiet line) leads the text with what it measures and
+// turns the strip from a card into one borderless row.
+function stripButton(value, sub, week, onclick, key = null) {
   return h(
     "button",
-    { class: "st-strip", onclick, "aria-label": "Reading stats" },
-    h("span", { class: "st-strip__text" }, h("span", { class: "st-strip__v" }, value), h("span", { class: "st-strip__ref" }, sub)),
+    { class: "st-strip" + (key ? " st-strip--quiet" : ""), onclick, "aria-label": "Reading stats" },
+    h(
+      "span",
+      { class: "st-strip__text" },
+      key ? h("span", { class: "st-strip__k" }, key) : null,
+      h("span", { class: "st-strip__v" }, value),
+      h("span", { class: "st-strip__ref" }, sub)
+    ),
     week ? weekBars(week) : null,
     h("span", { class: "st-strip__chev" }, svg(ICON.chevron))
   );
 }
 
 /**
- * The Library's "This week" strip: this week's reading time against last
- * week's, and a bar per day. Taps through to the overall stats screen.
+ * The Library's "This week" line: this week's reading time against last
+ * week's, and a bar per day. Taps through to the overall stats screen. A quiet
+ * row under the Continue card, never a second card beside it.
  */
 export function weekStrip() {
   if (!hasAnyStats()) return null;
@@ -1130,10 +1139,11 @@ export function weekStrip() {
   const lw = addDays(mon, -7);
   const last = sumRange(days, lw, addDays(lw, 6)).ms;
   return stripButton(
-    total >= MIN_DAY_MS ? formatDuration(total) : "Not yet",
-    last >= MIN_DAY_MS ? `Last week ${formatDuration(last)}` : "Reading time",
+    total >= MIN_DAY_MS ? formatDuration(total) : "nothing yet",
+    last >= MIN_DAY_MS ? `last week ${formatDuration(last)}` : "",
     week,
-    () => go({ route: "stats", kind: "all" })
+    () => go({ route: "stats", kind: "all" }),
+    "This week"
   );
 }
 

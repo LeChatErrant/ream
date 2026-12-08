@@ -54,9 +54,10 @@ export function renderLibrary() {
   // Continue section.
   const cont = continueTarget();
   if (cont && !libFilter) body.append(continueSection(cont));
-  // This week's reading, the way into the overall stats.
+  // This week's reading, the way into the overall stats: one quiet line under
+  // the Continue card, so Continue stays the page's only raised card.
   const strip = libFilter || !statsOn(ui.stats) ? null : weekStrip();
-  if (strip) body.append(h("section", { class: "lib-section lib-section--strip" }, h("div", { class: "lib-label" }, "This week"), strip));
+  if (strip) body.append(h("section", { class: "lib-section lib-section--strip" }, strip));
 
   // All books.
   const items = shelfItems();
