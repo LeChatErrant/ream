@@ -1193,10 +1193,40 @@ export function handleReaderKey(e) {
   else if (e.key === "ArrowUp") top = c.scrollTop - LINE_STEP;
   else if (e.key === "Home") top = 0;
   else if (e.key === "End") top = c.scrollHeight;
+  stopFollowingEnd();
   if (top == null) return;
   e.preventDefault();
   // Held keys repeat fast — jump, so repeated smooth scrolls don't pile up.
   c.scrollTo({ top, behavior: e.repeat ? "auto" : "smooth" });
+  if (e.key === "End") followEnd(c);
+}
+// A chapter that has just opened still grows for a moment (its frame is
+// resized once the text is laid out), so End would stop at the old bottom:
+// for a short while, keep going to the bottom as it moves. Any other key, a
+// wheel or a touch stops that.
+const END_FOLLOW_MS = 1500;
+let endFollow = null;
+function followEnd(c) {
+  let h = c.scrollHeight;
+  const until = performance.now() + END_FOLLOW_MS;
+  const tick = () => {
+    if (c.scrollHeight !== h) {
+      h = c.scrollHeight;
+      c.scrollTo({ top: h, behavior: "auto" });
+    }
+    if (performance.now() < until) endFollow.raf = requestAnimationFrame(tick);
+    else stopFollowingEnd();
+  };
+  endFollow = { c, raf: requestAnimationFrame(tick) };
+  c.addEventListener("wheel", stopFollowingEnd, { once: true, passive: true });
+  c.addEventListener("touchstart", stopFollowingEnd, { once: true, passive: true });
+}
+function stopFollowingEnd() {
+  if (!endFollow) return;
+  cancelAnimationFrame(endFollow.raf);
+  endFollow.c.removeEventListener("wheel", stopFollowingEnd);
+  endFollow.c.removeEventListener("touchstart", stopFollowingEnd);
+  endFollow = null;
 }
 // Content hook: re-dispatch a chapter document's key presses on the app
 // document, so the same handlers (reading keys, Escape) apply with focus inside
