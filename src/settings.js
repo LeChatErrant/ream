@@ -46,7 +46,7 @@ import { measureStorage } from "./storage.js";
 import { largestBooks, partShares } from "./lib/storage.js";
 import { formatBytes } from "./lib/format.js";
 import {
-  KIND, saveMethod, saveAdvice, pickSaveTarget, makeBackup, deliverBackup,
+  KIND, saveMethod, saveAdvice, pickSaveTarget, makeBackup, deliverBackup, loadPlaces, rememberedPlace, isRememberedPlace,
   listSnapshots, restoreSnapshot, loadLastBackup, lastBackup, backupState, onBackupChange,
 } from "./backup.js";
 import { agoLabel } from "./lib/backup.js";
@@ -175,6 +175,7 @@ export function mountSettingsButton() {
   el.backupNote.addEventListener("click", () => openSettingsTab("storage"));
   loadLastBackup().then(refreshBackupNote);
   onBackupChange(refreshBackupNote);
+  loadPlaces().catch(() => {});
 }
 
 /** Open Settings on one of its tabs. */
@@ -858,11 +859,12 @@ function setNote(text, error = false) {
   bk.error = error;
 }
 
-// A backup: ask where (picker devices) inside the tap, then make it, then
-// hand it over — or wait for the tap that shares it (iPhone / iPad).
-async function startBackup(kind) {
+// A backup: ask where (picker devices — or go over the file saved to last
+// time) inside the tap, then make it, then hand it over — or wait for the tap
+// that shares it (iPhone / iPad). `fresh`: ask where even so ("Change").
+async function startBackup(kind, { fresh = false } = {}) {
   if (bk.busy) return;
-  const handle = await pickSaveTarget(kind); // first: it must open inside the tap
+  const handle = await pickSaveTarget(kind, { fresh }); // first: it must open inside the tap
   if (handle === null) return;
   bk.busy = { kind, pct: 0 };
   bk.ready = null;
@@ -900,7 +902,8 @@ async function shareReady() {
 }
 function delivered(via, file, handle) {
   const size = formatBytes(file.size) || "";
-  if (via === "file") setNote(`Saved as “${handle?.name || file.name}” (${size}).`);
+  if (via === "file" && isRememberedPlace(handle)) setNote(`Saved over “${handle.name}”, where it went last time (${size}).`);
+  else if (via === "file") setNote(`Saved as “${handle?.name || file.name}” (${size}). Next time it goes there without asking.`);
   else if (via === "share") setNote(`Backup handed over (${size}). Check it reached a safe place.`);
   else if (via === "download") setNote(`Downloaded “${file.name}” (${size}).`);
 }
@@ -1018,8 +1021,25 @@ function backupSection() {
         "p",
         { class: "bk-note" + (bk.error ? " is-err" : done ? " is-done" : ""), role: "status", "data-key": "backup:note" },
         done ? h("span", { class: "bk-note__check", "aria-hidden": "true", html: CHECK }) : null,
-        bk.ready ? "Ready — tap Save to choose where it goes." : bk.note || saveAdvice()
+        bk.ready ? "Ready — tap Save to choose where it goes." : bk.note || placeLine()
       )
+    )
+  );
+}
+
+// Under the button: where the backup goes. Once a file was picked (Chrome),
+// the next one goes over it — with a way to choose another place.
+function placeLine() {
+  const name = rememberedPlace(bk.kind);
+  if (!name) return saveAdvice();
+  return h(
+    "span",
+    { "data-key": "backup:place" },
+    `Goes over “${name}”, where you saved last time. `,
+    h(
+      "button",
+      { class: "bk-change", type: "button", "data-key": "backup:change", disabled: !!bk.busy, onclick: () => startBackup(bk.kind, { fresh: true }) },
+      "Save somewhere else"
     )
   );
 }

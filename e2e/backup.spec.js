@@ -244,27 +244,88 @@ test.describe("backup", () => {
     await expect(page.locator("[data-key='backup:status']")).toContainText("Backed up today");
   });
 
-  test("where the browser has a Save-as picker, the backup is written where you chose", async ({ page }) => {
+  test("where the browser has a Save-as picker, the backup goes where you chose — and there again next time", async ({
+    page,
+  }) => {
+    // The picker hands out a real file handle (from the origin's private file
+    // system), as Chrome's does: it can be kept across launches and written again.
     await page.addInitScript(() => {
-      window.showSaveFilePicker = async ({ suggestedName }) => ({
-        name: "My Drive backup.zip",
-        createWritable: async () => ({
-          write: async (blob) =>
-            (window.__written = { asked: suggestedName, size: blob.size, type: blob.type }),
-          close: async () => {},
-        }),
-      });
+      window.__asked = [];
+      window.showSaveFilePicker = async ({ suggestedName }) => {
+        window.__asked.push(suggestedName);
+        const dir = await navigator.storage.getDirectory();
+        return dir.getFileHandle(`picked-${window.__asked.length}.zip`, { create: true });
+      };
     });
+    const sizeOf = (name) =>
+      page.evaluate(async (name) => {
+        const dir = await navigator.storage.getDirectory();
+        return (await (await dir.getFileHandle(name)).getFile()).size;
+      }, name);
     await openApp(page);
     await importBook(page, "basic.epub", "The Lamplighter");
     await openStorage(page);
     await page.locator("[data-key='backup:kind:data']").click();
+    await expect(page.locator("[data-key='backup:place']")).toHaveCount(0);
     await page.locator("[data-key='backup:start']").click();
-    await expect(page.locator("[data-key='backup:note']")).toContainText("Saved as “My Drive backup.zip”");
-    const written = await page.evaluate(() => window.__written);
-    expect(written.asked).toMatch(/^Ream reading data \d{4}-\d\d-\d\d\.zip$/);
-    expect(written.type).toBe("application/zip");
+    await expect(page.locator("[data-key='backup:note']")).toContainText("Saved as “picked-1.zip”");
+    await expect(page.locator("[data-key='backup:note']")).toContainText(
+      "Next time it goes there without asking"
+    );
+    expect(await page.evaluate(() => window.__asked)).toEqual(["Ream reading data.zip"]);
+    const first = await sizeOf("picked-1.zip");
+    expect(first).toBeGreaterThan(100);
     await expect(page.locator("[data-key='backup:data-last']")).toContainText("Last: today");
+
+    // Another launch: the same file, written over without asking.
+    await page.reload();
+    await openStorage(page);
+    await page.locator("[data-key='backup:kind:data']").click();
+    await expect(page.locator("[data-key='backup:place']")).toContainText("Goes over “picked-1.zip”");
+    await page.evaluate(() => (window.__asked = []));
+    await page.locator("[data-key='backup:start']").click();
+    await expect(page.locator("[data-key='backup:note']")).toContainText("Saved over “picked-1.zip”");
+    expect(await page.evaluate(() => window.__asked)).toEqual([]);
+
+    // Everything has its own place: the first full backup still asks.
+    await page.reload();
+    await openStorage(page);
+    await expect(page.locator("[data-key='backup:kind:full']")).toHaveAttribute("aria-checked", "true");
+    await expect(page.locator("[data-key='backup:place']")).toHaveCount(0);
+
+    // "Save somewhere else" asks again, and the new place is the one kept.
+    await page.locator("[data-key='backup:kind:data']").click();
+    await page.locator("[data-key='backup:change']").click();
+    await expect(page.locator("[data-key='backup:note']")).toContainText("Saved as “picked-1.zip”");
+    expect(await page.evaluate(() => window.__asked)).toEqual(["picked-1.zip"]);
+  });
+
+  test("a remembered file that is gone is forgotten, and the next tap asks again", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.__asked = 0;
+      window.showSaveFilePicker = async () => {
+        window.__asked++;
+        const dir = await navigator.storage.getDirectory();
+        return dir.getFileHandle(`picked-${window.__asked}.zip`, { create: true });
+      };
+    });
+    await openApp(page);
+    await importBook(page, "basic.epub", "The Lamplighter");
+    await openStorage(page);
+    await page.locator("[data-key='backup:start']").click();
+    await expect(page.locator("[data-key='backup:note']")).toContainText("Saved as “picked-1.zip”");
+    // The file is gone (deleted from the cloud folder): writing to it fails.
+    await page.evaluate(() => {
+      const real = FileSystemFileHandle.prototype.createWritable;
+      FileSystemFileHandle.prototype.createWritable = function (...a) {
+        if (this.name === "picked-1.zip") return Promise.reject(new DOMException("Gone", "NotFoundError"));
+        return real.apply(this, a);
+      };
+    });
+    await page.locator("[data-key='backup:start']").click();
+    await expect(page.locator("[data-key='backup:note']")).toContainText("can’t be written any more");
+    await page.locator("[data-key='backup:start']").click();
+    await expect(page.locator("[data-key='backup:note']")).toContainText("Saved as “picked-2.zip”");
   });
 
   test("a safety copy is taken at an update, and going back to it undoes a change", async ({ page }) => {

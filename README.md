@@ -78,7 +78,10 @@ Everything runs locally in the browser — no book ever leaves your device.
     settings, proofreading — small enough to do often), each with when it
     was last made, and one **Back up now** button (a progress bar while the
     file is made). Saving goes through the browser's *Save as* picker where
-    there is one (Chrome on a computer or Android — pick Google Drive), the
+    there is one (Chrome on a computer or Android — pick Google Drive); the
+    file picked is remembered per kind, and the next backup is written over
+    it without asking (*Save somewhere else* to pick again; the picker comes
+    back by itself if the browser won't let Ream write there any more), the
     share sheet on iPhone / iPad (the button becomes *Save backup*; *Save to
     Files* → iCloud Drive), a download otherwise. Then **Restore**: *From a
     backup file* — also from the empty Library ("New phone? Restore from a

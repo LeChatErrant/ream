@@ -6,7 +6,8 @@
 // A backup file is made on request — everything (books included) or the
 // reading data alone — and handed over the way the device allows:
 //   • a "Save as" picker where the browser has one (Chrome / Edge on a
-//     computer, Chrome on Android — which offers Google Drive as a place),
+//     computer, Chrome on Android — which offers Google Drive as a place);
+//     the file picked is remembered, and the next backup goes over it,
 //   • the share sheet on iPhone / iPad ("Save to Files" → iCloud Drive),
 //     opened from a second tap once the file is ready (iOS only opens it
 //     from a tap, and building the file takes longer than a tap lasts),
@@ -137,21 +138,71 @@ export function saveAdvice() {
   return "It goes to your Downloads: move it to a cloud folder or another drive.";
 }
 
+// ---- The place a backup was saved last (picker devices) ----------------------
+// Where the browser has a "Save as" picker, the file chosen is remembered per
+// kind (its handle, in the safety database) and the next backup of that kind
+// is written over it — no picker — as long as the browser still lets Ream
+// write there (Chrome may ask "Allow?" again, inside the tap). The picker
+// comes back when it doesn't, when the file is gone, or on "Change".
+// One file per kind, kept current: the name has no date.
+const placeKey = (kind) => `saveTo:${kind}`;
+const places = {}; // kind → FileSystemFileHandle | null, once loaded
+const reused = new WeakSet(); // handles handed out from memory, not from the picker
+const pickerName = (kind) => (kind === KIND.data ? "Ream reading data.zip" : "Ream backup.zip");
+const isHandle = (h) => h?.kind === "file" && typeof h.createWritable === "function";
+
+/** Load the remembered places (at launch, so a tap finds them at once). */
+export async function loadPlaces() {
+  for (const kind of [KIND.full, KIND.data]) {
+    if (kind in places) continue;
+    const h = await metaGet(placeKey(kind)).catch(() => null);
+    places[kind] = isHandle(h) ? h : null;
+  }
+  for (const fn of listeners) fn();
+}
+/** The name of the file the next backup of `kind` goes over, or null (it asks). */
+export const rememberedPlace = (kind) => (saveMethod() === "picker" && places[kind]?.name) || null;
+async function rememberPlace(kind, handle) {
+  places[kind] = handle;
+  await metaSet(placeKey(kind), handle).catch(() => {}); // a browser that can't store handles asks each time
+}
+async function forgetPlace(kind) {
+  places[kind] = null;
+  await safety("meta", "readwrite", (os) => os.delete(placeKey(kind))).catch(() => {});
+}
+
 /**
- * Ask where to save (picker devices) — call inside the tap. Resolves to a file
- * handle, null when cancelled, or undefined when this device has no picker
- * (or it failed): the file then goes by share or download.
+ * Where to save (picker devices) — call inside the tap. Resolves to a file
+ * handle (the remembered one when the browser lets Ream write there again,
+ * else the one picked), null when cancelled, or undefined when this device
+ * has no picker (or it failed): the file then goes by share or download.
+ * `fresh` skips the remembered place ("Change").
  */
-export async function pickSaveTarget(kind) {
+export async function pickSaveTarget(kind, { fresh = false } = {}) {
   if (saveMethod() !== "picker") return undefined;
+  const known = fresh ? null : (places[kind] ?? (await loadPlaces(), places[kind]));
+  if (known) {
+    try {
+      let perm = await known.queryPermission({ mode: "readwrite" });
+      if (perm !== "granted") perm = await known.requestPermission({ mode: "readwrite" });
+      if (perm === "granted") {
+        reused.add(known);
+        return known;
+      }
+    } catch (e) {
+      console.warn("Remembered place:", e);
+    }
+  }
   try {
-    return await window.showSaveFilePicker({ suggestedName: backupFileName(kind), types: ZIP_TYPES });
+    return await window.showSaveFilePicker({ suggestedName: places[kind]?.name || pickerName(kind), types: ZIP_TYPES });
   } catch (e) {
     if (e?.name === "AbortError") return null;
     console.warn("Save picker:", e);
     return undefined;
   }
 }
+/** Whether this handle is the remembered place, written over without asking. */
+export const isRememberedPlace = (handle) => !!handle && reused.has(handle);
 
 /**
  * Build a backup file. `onProgress(fraction)` follows the books being read.
@@ -182,9 +233,20 @@ function download(file) {
 export async function deliverBackup(file, kind, handle) {
   let via;
   if (handle) {
-    const w = await handle.createWritable();
-    await w.write(file);
-    await w.close();
+    try {
+      const w = await handle.createWritable();
+      await w.write(file);
+      await w.close();
+    } catch (e) {
+      // The remembered file was moved or deleted, or can't be written any more:
+      // forget it, so the next tap asks where (a picker can't open from here).
+      if (reused.has(handle)) {
+        await forgetPlace(kind);
+        throw new Error(`“${handle.name}” can’t be written any more (moved or deleted?). Tap Back up now again to choose where it goes.`, { cause: e });
+      }
+      throw e;
+    }
+    await rememberPlace(kind, handle);
     via = "file";
   } else if (saveMethod() === "share") {
     try {
