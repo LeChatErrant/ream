@@ -48,6 +48,13 @@ async function openStorage(page) {
   await expect(page.locator("[data-key='backup:status']")).toBeVisible();
 }
 
+// The safety copies fold away under Restore: unfold them.
+async function showSnapshots(page) {
+  const toggle = page.locator("[data-key='snapshots:toggle']");
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+}
+
 async function readABit(page, title) {
   await startReading(page, title);
   await scrollChapter(page, 0.6);
@@ -57,7 +64,8 @@ async function readABit(page, title) {
 // Make a backup of `kind` ("full" / "data") and save the download to disk.
 async function backUp(page, kind, testInfo) {
   const download = page.waitForEvent("download");
-  await page.locator(`[data-key='backup:${kind}']`).click();
+  await page.locator(`[data-key='backup:kind:${kind}']`).click();
+  await page.locator("[data-key='backup:start']").click();
   const d = await download;
   expect(d.suggestedFilename()).toMatch(
     kind === "full" ? /^Ream backup \d{4}-\d\d-\d\d\.zip$/ : /^Ream reading data \d{4}-\d\d-\d\d\.zip$/
@@ -104,8 +112,8 @@ test.describe("backup", () => {
     await expect(page.getByRole("tab", { name: "Storage" })).toHaveAttribute("aria-selected", "true");
     await expect(page.locator("[data-key='backup:status']")).toContainText("Not backed up yet");
     const path = await backUp(page, "full", testInfo);
-    await expect(page.locator("[data-key='backup:status']")).toContainText("Last backup today");
-    await expect(page.locator("[data-key='backup:full-row']")).toContainText("Last: today");
+    await expect(page.locator("[data-key='backup:status']")).toContainText("Backed up today");
+    await expect(page.locator("[data-key='backup:full-last']")).toContainText("Last: today");
     await page.goBack();
     await expect(page.locator("#backup-note")).toBeHidden();
 
@@ -128,6 +136,9 @@ test.describe("backup", () => {
     // The restore left a safety copy of the (empty) library before it? No:
     // an empty library has nothing to keep.
     await openStorage(other);
+    // Folded away under Restore until asked for.
+    await expect(other.locator("[data-key='snapshot:none']")).toHaveCount(0);
+    await showSnapshots(other);
     await expect(other.locator("[data-key='snapshot:none']")).toBeVisible();
     // The book opens and reads.
     await other.goBack();
@@ -161,6 +172,7 @@ test.describe("backup", () => {
     expect(book.fileSize).toBe(fresh.fileSize);
     // A safety copy of the library as it was before the restore.
     await openStorage(other);
+    await showSnapshots(other);
     await expect(other.locator("[data-snapshot='restore']")).toHaveCount(1);
     await ctx.close();
   });
@@ -207,15 +219,15 @@ test.describe("backup", () => {
     await importBook(page, "basic.epub", "The Lamplighter");
     await openStorage(page);
     await expect(page.locator("[data-key='backup:note']")).toContainText("Save to Files");
-    await page.locator("[data-key='backup:full']").click();
-    await expect(page.locator("[data-key='backup:full-row']")).toContainText("Ready");
-    await page.locator("[data-key='backup:full:save']").click();
+    await page.locator("[data-key='backup:start']").click();
+    await expect(page.locator("[data-key='backup:note']")).toContainText("Ready");
+    await page.locator("[data-key='backup:save']").click();
     await expect(page.locator("[data-key='backup:note']")).toContainText("Backup handed over");
     const shared = await page.evaluate(() => window.__shared);
     expect(shared.name).toMatch(/^Ream backup .*\.zip$/);
     expect(shared.type).toBe("application/zip");
     expect(shared.size).toBeGreaterThan(1000);
-    await expect(page.locator("[data-key='backup:status']")).toContainText("Last backup today");
+    await expect(page.locator("[data-key='backup:status']")).toContainText("Backed up today");
   });
 
   test("where the browser has a Save-as picker, the backup is written where you chose", async ({ page }) => {
@@ -232,12 +244,13 @@ test.describe("backup", () => {
     await openApp(page);
     await importBook(page, "basic.epub", "The Lamplighter");
     await openStorage(page);
-    await page.locator("[data-key='backup:data']").click();
+    await page.locator("[data-key='backup:kind:data']").click();
+    await page.locator("[data-key='backup:start']").click();
     await expect(page.locator("[data-key='backup:note']")).toContainText("Saved as “My Drive backup.zip”");
     const written = await page.evaluate(() => window.__written);
     expect(written.asked).toMatch(/^Ream reading data \d{4}-\d\d-\d\d\.zip$/);
     expect(written.type).toBe("application/zip");
-    await expect(page.locator("[data-key='backup:data-row']")).toContainText("Last: today");
+    await expect(page.locator("[data-key='backup:data-last']")).toContainText("Last: today");
   });
 
   test("a safety copy is taken at an update, and going back to it undoes a change", async ({ page }) => {
@@ -267,6 +280,7 @@ test.describe("backup", () => {
 
     // …undone from the safety copy.
     await page.getByRole("tab", { name: "Storage" }).click();
+    await showSnapshots(page);
     const copy = page.locator("[data-snapshot='update']");
     await expect(copy).toHaveCount(1);
     await expect(copy).toContainText("Before Ream");
@@ -282,6 +296,7 @@ test.describe("backup", () => {
     await expect(page.locator(".set-theme[aria-label='Dark']")).toHaveAttribute("aria-checked", "true");
     // Going back was itself kept, so it can be undone too.
     await page.getByRole("tab", { name: "Storage" }).click();
+    await showSnapshots(page);
     await expect(page.locator("[data-snapshot='restore']")).toHaveCount(1);
     await expect(page.locator("[data-part='snapshots']")).toContainText("2 copies");
   });

@@ -778,7 +778,7 @@ function storageSections() {
   }
 
   const largest = largestBooks(books);
-  const out = [backupSection(), section("Storage", h("div", { class: "set-card" }, meter, keep)), detail];
+  const out = [backupSection(), restoreSection(), section("Storage", h("div", { class: "set-card" }, meter, keep)), detail];
   if (largest.length > 1) {
     out.push(
       section(
@@ -798,7 +798,6 @@ function storageSections() {
       )
     );
   }
-  out.push(snapshotSection());
   return out;
 }
 
@@ -808,7 +807,7 @@ function storageSections() {
 // `busy`: { kind, pct } while a backup is made or restored. `ready`: a made
 // backup waiting for the tap that opens the share sheet (iPhone / iPad).
 // `note`: what just happened, under the card.
-const bk = { busy: null, ready: null, note: null, error: false, snapshots: undefined };
+const bk = { busy: null, ready: null, note: null, error: false, snapshots: undefined, kind: KIND.full, snapsOpen: false };
 let restoreInput = null;
 
 async function refreshSnapshots() {
@@ -827,8 +826,12 @@ const day = (at) => new Date(at).toLocaleDateString(undefined, { day: "numeric",
 const books_ = (n) => `${n} ${n === 1 ? "book" : "books"}`;
 
 function paintBusy() {
+  if (!bk.busy) return;
   const node = list?.querySelector("[data-backup-busy]");
-  if (node && bk.busy) node.textContent = busyText();
+  if (node) node.textContent = busyText();
+  const bar = list?.querySelector("[data-backup-bar]");
+  if (bar) bar.style.width = `${bk.busy.pct}%`;
+  list?.querySelector(".bk-progress")?.setAttribute("aria-valuenow", String(bk.busy.pct));
 }
 const busyText = () => (bk.busy.kind === "restore" ? "Restoring…" : "Preparing…") + ` ${bk.busy.pct} %`;
 
@@ -957,6 +960,26 @@ async function askRestoreSnapshot(s) {
   }
 }
 
+// The Backup card: where things stand (a shield, green or amber), what to
+// back up (everything, or the reading alone), one button — which becomes a
+// progress bar while the file is made, and "Save backup" on iPhone / iPad —
+// and a line under it saying where to put the file, or what just happened.
+const SHIELD = (mark) =>
+  `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5.5c0 4.2-2.9 7.9-7 9.5-4.1-1.6-7-5.3-7-9.5V6l7-3z"/>${mark}</svg>`;
+const SHIELD_OK = SHIELD('<path d="M8.8 12.2l2.2 2.2 4.3-4.6"/>');
+const SHIELD_DUE = SHIELD('<path d="M12 8v4.6"/><path d="M12 16h.01"/>');
+const CHECK = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const CHEVRON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
+
+function progressBar() {
+  return h(
+    "div",
+    { class: "bk-progress", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(bk.busy.pct) },
+    h("div", { class: "bk-progress__track" }, h("div", { class: "bk-progress__fill", "data-backup-bar": "", style: `width:${bk.busy.pct}%` })),
+    h("span", { class: "bk-progress__text", "data-backup-busy": "" }, busyText())
+  );
+}
+
 function backupSection() {
   restoreInput ||= h("input", {
     type: "file",
@@ -969,115 +992,146 @@ function backupSection() {
       pickedRestore(f);
     },
   });
-  const lastFull = lastBackup().full;
-  const lastData = lastBackup().data;
+  const { full: lastFull, data: lastData } = lastBackup();
   const at = lastBackupAt();
   const due = backupDue(at, books.length);
   const libBytes = (store.usage?.groups?.find((g) => g.key === "library")?.items || [])
     .filter((i) => i.key !== "details")
     .reduce((n, i) => n + i.bytes, 0);
   const busy = bk.busy;
+  const latest = [lastFull && { ...lastFull, kind: KIND.full }, lastData && { ...lastData, kind: KIND.data }]
+    .filter(Boolean)
+    .sort((x, y) => y.at - x.at)[0];
 
   const status = h(
     "div",
-    { class: "set-row", "data-key": "backup:status" },
-    rowHead(
-      at ? `Last backup ${agoLabel(at)}` : "Not backed up yet",
-      due
-        ? "Your library lives only on this device: if it is lost, or the browser’s data is cleared, it goes with it."
-        : "Backup files live where you saved them, outside Ream — they don’t count in the storage below. Back up again from time to time."
-    ),
-    h("span", { class: "set-badge " + (due ? "set-badge--warn" : "set-badge--ok") }, due ? "Due" : "Done")
+    { class: "bk-status" + (due ? " is-due" : " is-ok"), "data-key": "backup:status" },
+    h("span", { class: "bk-status__icon", "aria-hidden": "true", html: due ? SHIELD_DUE : SHIELD_OK }),
+    h(
+      "div",
+      { class: "bk-status__text" },
+      h("span", { class: "bk-status__title" }, at ? `Backed up ${agoLabel(at)}` : "Not backed up yet"),
+      h(
+        "span",
+        { class: "bk-status__sub" },
+        !at
+          ? "Your books and reading live only on this device."
+          : due
+            ? "Back up again to keep your latest reading safe."
+            : `${latest.kind === KIND.full ? "Everything" : "Reading only"}${latest.bytes ? ` · ${formatBytes(latest.bytes)}` : ""}`
+      )
+    )
   );
 
-  const kindRow = (kind, label, hint, lastOf) => {
-    const mine = busy?.kind === kind;
-    const ready = bk.ready?.kind === kind;
-    const sub = mine
-      ? h("span", { "data-backup-busy": "" }, busyText())
-      : ready
-        ? `Ready · ${formatBytes(bk.ready.file.size)} — tap Save to choose where it goes.`
-        : lastOf
-          ? `${hint} Last: ${agoLabel(lastOf.at)}, ${formatBytes(lastOf.bytes)}.`
-          : hint;
-    return h(
-      "div",
-      { class: "set-row", "data-key": `backup:${kind}-row` },
-      h("div", { class: "set-row__head" }, h("span", { class: "set-row__label" }, label), h("span", { class: "set-row__hint" }, sub)),
-      ready
-        ? h("button", { class: "set-btn set-btn--primary", type: "button", "data-key": `backup:${kind}:save`, onclick: shareReady }, "Save…")
-        : h(
-            "button",
-            { class: "set-btn", type: "button", "data-key": `backup:${kind}`, disabled: !!busy, onclick: () => startBackup(kind) },
-            "Back up"
-          )
+  const kindOpt = (kind, title, desc, lastOf) =>
+    option(
+      { class: "bk-kind", key: `backup:kind:${kind}`, on: bk.kind === kind, label: title, disabled: !!busy, pick: () => ((bk.kind = kind), (bk.ready = null), renderList()) },
+      h("span", { class: "bk-kind__radio", "aria-hidden": "true" }),
+      h("span", { class: "bk-kind__title" }, title),
+      h("span", { class: "bk-kind__desc" }, desc),
+      h("span", { class: "bk-kind__meta", "data-key": `backup:${kind}-last` }, lastOf ? `Last: ${agoLabel(lastOf.at)}` : " ")
     );
-  };
 
+  const action = busy && busy.kind !== "restore"
+    ? progressBar()
+    : bk.ready
+      ? h(
+          "button",
+          { class: "bk-go", type: "button", "data-key": "backup:save", onclick: shareReady },
+          `Save backup · ${formatBytes(bk.ready.file.size)}`
+        )
+      : h(
+          "button",
+          { class: "bk-go", type: "button", "data-key": "backup:start", disabled: !!busy, onclick: () => startBackup(bk.kind) },
+          "Back up now"
+        );
+
+  const done = bk.note && !bk.error;
   return section(
     "Backup",
     h(
       "div",
-      { class: "set-card" },
+      { class: "set-card bk-card" },
       status,
-      kindRow(
-        KIND.full,
-        "Full backup",
-        `Your books, covers and all your reading, in one file${libBytes ? ` of about ${formatBytes(libBytes)}` : ""}.`,
-        lastFull
-      ),
-      kindRow(KIND.data, "Reading data only", "Progress, stats, series, settings and proofreading — no book files, so it stays small.", lastData),
       h(
         "div",
-        { class: "set-row", "data-key": "backup:restore-row" },
-        rowHead(
-          busy?.kind === "restore" ? "Restoring…" : "Restore from a backup",
-          busy?.kind === "restore"
-            ? h("span", { "data-backup-busy": "" }, busyText())
-            : "Brings back what a backup file holds. Anything else in your library is kept."
-        ),
-        h(
-          "button",
-          { class: "set-btn", type: "button", "data-key": "backup:restore", disabled: !!busy, onclick: () => restoreInput.click() },
-          "Choose file…"
-        ),
-        restoreInput
+        { class: "bk-kinds", role: "radiogroup", "aria-label": "What to back up" },
+        kindOpt(KIND.full, "Everything", `Books, covers and reading${libBytes ? ` · about ${formatBytes(libBytes)}` : ""}`, lastFull),
+        kindOpt(KIND.data, "Reading only", "Progress, stats, settings · small", lastData)
+      ),
+      action,
+      h(
+        "p",
+        { class: "bk-note" + (bk.error ? " is-err" : done ? " is-done" : ""), role: "status", "data-key": "backup:note" },
+        done ? h("span", { class: "bk-note__check", "aria-hidden": "true", html: CHECK }) : null,
+        bk.ready ? "Ready — tap Save to choose where it goes." : bk.note || saveAdvice()
       )
-    ),
-    h(
-      "p",
-      { class: "set-note" + (bk.error ? " set-note--err" : ""), role: "status", "data-key": "backup:note" },
-      bk.note || saveAdvice()
     )
   );
 }
 
-function snapshotSection() {
+// Restore: from a backup file, or back to one of the safety copies Ream keeps
+// by itself (folded away until asked for).
+function restoreSection() {
+  const busy = bk.busy;
   const list_ = bk.snapshots;
-  const intro =
-    "Not your backups: these are copies Ream takes by itself, inside the app, before each update and before a restore, to go back to if something goes wrong. Book files aren’t in them, and they go if the browser’s data is cleared.";
-  const rows = !list_
-    ? [h("div", { class: "set-row" }, rowHead("Looking…"))]
-    : !list_.length
-      ? [h("div", { class: "set-row", "data-key": "snapshot:none" }, rowHead("None yet", "The first is taken at the next update of Ream."))]
-      : list_.map((s) =>
-          h(
-            "div",
-            { class: "set-row", "data-key": `snapshot:${s.id}`, "data-snapshot": s.reason },
-            rowHead(
-              s.reason === "restore" ? "Before a restore" : `Before Ream ${s.version}`,
-              [when(s.at), books_(s.summary?.books || 0), s.summary?.progress ? `progress in ${s.summary.progress}` : null]
-                .filter(Boolean)
-                .join(" · ")
+  const restoring = busy?.kind === "restore";
+  const fileRow = h(
+    "div",
+    { class: "set-row", "data-key": "backup:restore-row" },
+    rowHead("From a backup file", restoring ? null : "Nothing else in your library is removed."),
+    restoring
+      ? null
+      : h("button", { class: "set-btn", type: "button", "data-key": "backup:restore", disabled: !!busy, onclick: () => restoreInput.click() }, "Choose file…"),
+    restoreInput
+  );
+  const n = list_?.length;
+  const toggleRow = h(
+    "button",
+    {
+      class: "set-row bk-snaps" + (bk.snapsOpen ? " is-open" : ""),
+      type: "button",
+      "aria-expanded": String(!!bk.snapsOpen),
+      "data-key": "snapshots:toggle",
+      onclick: () => ((bk.snapsOpen = !bk.snapsOpen), renderList()),
+    },
+    rowHead("Safety copies", "Taken by Ream before each update and restore."),
+    h("span", { class: "bk-snaps__end" }, n ? h("span", { class: "set-row__value" }, String(n)) : null, h("span", { class: "bk-snaps__chev", "aria-hidden": "true", html: CHEVRON }))
+  );
+  const snapRows = !bk.snapsOpen
+    ? []
+    : !list_
+      ? [h("div", { class: "set-row set-row--part" }, rowHead("Looking…"))]
+      : !list_.length
+        ? [h("div", { class: "set-row set-row--part", "data-key": "snapshot:none" }, rowHead("None yet", "The first is taken at the next update of Ream."))]
+        : [
+            ...list_.map((s) =>
+              h(
+                "div",
+                { class: "set-row set-row--part", "data-key": `snapshot:${s.id}`, "data-snapshot": s.reason },
+                rowHead(
+                  s.reason === "restore" ? "Before a restore" : `Before Ream ${s.version}`,
+                  [when(s.at), books_(s.summary?.books || 0), s.summary?.progress ? `progress in ${s.summary.progress}` : null]
+                    .filter(Boolean)
+                    .join(" · ")
+                ),
+                h(
+                  "button",
+                  { class: "set-btn", type: "button", "data-key": `snapshot:${s.id}:restore`, disabled: !!busy, onclick: () => askRestoreSnapshot(s) },
+                  "Go back"
+                )
+              )
             ),
             h(
-              "button",
-              { class: "set-btn", type: "button", "data-key": `snapshot:${s.id}:restore`, disabled: !!bk.busy, onclick: () => askRestoreSnapshot(s) },
-              "Go back"
-            )
-          )
-        );
-  return section("Safety copies", h("p", { class: "set-note set-note--intro" }, intro), h("div", { class: "set-card" }, rows));
+              "p",
+              { class: "bk-snaps__about" },
+              "Reading data only — no book files — kept inside Ream, so they go if the browser’s data is cleared. Not a replacement for a backup."
+            ),
+          ];
+  return section(
+    "Restore",
+    h("div", { class: "set-card" }, restoring ? h("div", { class: "bk-restoring" }, progressBar()) : fileRow, toggleRow, ...snapRows)
+  );
 }
 
 // General: the app's own settings, whatever you read — one section each.

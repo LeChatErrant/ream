@@ -3119,6 +3119,91 @@ button.st-cal__day { cursor: pointer; -webkit-tap-highlight-color: transparent; 
 .set-btn:disabled { opacity: 0.45; cursor: default; }
 .set-btn--primary { background: var(--text-primary); color: var(--page); border-color: transparent; }
 [data-backup-busy] { font-variant-numeric: tabular-nums; }
+/* Backup card: status (shield), the two kinds as cards, one full-width
+   button (a progress bar while busy), and the line saying where it goes. */
+.bk-card { padding: 16px 14px 14px; display: flex; flex-direction: column; gap: 14px; }
+.bk-status { display: flex; align-items: center; gap: 12px; }
+.bk-status__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+.bk-status.is-ok .bk-status__icon { color: var(--ok); background: var(--ok-soft); }
+.bk-status.is-due .bk-status__icon { color: var(--danger); background: rgba(217, 112, 102, 0.14); }
+.bk-status__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.bk-status__title { font: 600 16.5px var(--font-ui); color: var(--text-primary); }
+.bk-status__sub { font: 400 12.5px/1.4 var(--font-ui); color: var(--text-dim); }
+.bk-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.bk-kind {
+  appearance: none;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+  padding: 11px 12px 10px;
+  text-align: left;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.bk-kind.is-on { border-color: var(--text-muted); background: var(--row-current); }
+.bk-kind:disabled { opacity: 0.5; cursor: default; }
+.bk-kind__radio {
+  position: absolute;
+  top: 11px;
+  right: 11px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1.5px solid var(--text-dimmest);
+}
+.bk-kind.is-on .bk-kind__radio { border: 5px solid var(--text-primary); }
+.bk-kind__title { font: 600 14px var(--font-ui); color: var(--text-primary); padding-right: 22px; }
+.bk-kind__desc { font: 400 12px/1.35 var(--font-ui); color: var(--text-dim); }
+.bk-kind__meta { margin-top: 3px; font: 500 11px var(--font-ui); color: var(--text-muted); }
+.bk-go {
+  appearance: none;
+  min-height: 46px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--text-primary);
+  color: var(--page);
+  font: 600 15px var(--font-ui);
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+.bk-go:active { opacity: 0.85; }
+.bk-go:disabled { opacity: 0.4; cursor: default; }
+.bk-go:focus-visible { outline: 2px solid var(--text-muted); outline-offset: 2px; }
+.bk-progress { display: flex; flex-direction: column; justify-content: center; gap: 7px; min-height: 46px; }
+.bk-progress__track { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.bk-progress__fill { height: 100%; background: var(--text-primary); border-radius: 3px; transition: width 0.2s; }
+.bk-progress__text { font: 500 12.5px var(--font-ui); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.bk-restoring { padding: 10px 14px; }
+.bk-note { display: flex; gap: 7px; align-items: flex-start; margin: -2px 2px 0; font: 400 12px/1.45 var(--font-ui); color: var(--text-dim); }
+.bk-note.is-done { color: var(--ok); }
+.bk-note.is-err { color: var(--danger); }
+.bk-note__check { flex: none; margin-top: 2px; }
+/* Restore: the safety copies fold away behind one row. */
+.bk-snaps { appearance: none; width: 100%; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.bk-snaps:active { background: var(--row-current); }
+.bk-snaps:focus-visible { outline: 2px solid var(--text-muted); outline-offset: -2px; }
+.bk-snaps__end { display: flex; align-items: center; gap: 8px; flex: none; color: var(--text-dimmest); }
+.bk-snaps__chev { display: grid; transition: transform 0.2s; }
+.bk-snaps.is-open .bk-snaps__chev { transform: rotate(90deg); }
+.bk-snaps__about { margin: 0; padding: 10px 14px 12px 31px; border-top: 1px solid var(--border); font: 400 11.5px/1.45 var(--font-ui); color: var(--text-dimmest); }
+@media (hover: hover) {
+  .bk-kind:not(:disabled):not(.is-on):hover { border-color: var(--border-2f); }
+  .bk-snaps:hover { background: var(--surface-alt); }
+}
 .set-btn {
   appearance: none;
   flex: none;
