@@ -68,23 +68,30 @@ Everything runs locally in the browser — no book ever leaves your device.
     logged (each day's row keeps their start, end and time read) from
     Dec 4, 2026 on
   - **Storage** — no settings. First the **Backup** card: a shield that says
-    where things stand (green once backed up; amber when *Due* after two
-    weeks — the Library footer then reminds you too), a choice of
-    **Everything** (books, covers and all your reading in one `.zip`; the
-    books inside are ordinary `.epub` / `.pdf` files) or **Reading only**
-    (progress, stats, series, settings, proofreading — small enough to do
-    often), each with when it was last made, and one **Back up now** button
-    (a progress bar while the file is made). Saving goes through the
-    browser's *Save as* picker where there is one (Chrome on a computer or
-    Android — pick Google Drive), the share sheet on iPhone / iPad (the
-    button becomes *Save backup*; *Save to Files* → iCloud Drive), a
-    download otherwise. Then **Restore**: *From a backup file* — what the
-    file holds comes back, anything else in the library is kept; a
-    reading-data backup finds its books here by id, file or title + author —
-    and **Safety copies**, folded away behind one row: a copy of every
-    record but the book files, taken on the device at the first launch of
-    each new version (before its code reads the library) and before every
-    restore — *Go back* undoes a bad update or a wrong restore
+    where things stand — amber when a backup is due: none yet, a book that
+    isn't in any full backup ("“Long Road” isn't in any backup"), 20
+    chapters read since the last one, or two weeks with some reading since
+    (nothing read or added since: never due); the Library footer then
+    reminds you too, saying why — a choice of **Everything** (books, covers
+    and all your reading in one `.zip`; the books inside are ordinary
+    `.epub` / `.pdf` files) or **Reading only** (progress, stats, series,
+    settings, proofreading — small enough to do often), each with when it
+    was last made, and one **Back up now** button (a progress bar while the
+    file is made). Saving goes through the browser's *Save as* picker where
+    there is one (Chrome on a computer or Android — pick Google Drive), the
+    share sheet on iPhone / iPad (the button becomes *Save backup*; *Save to
+    Files* → iCloud Drive), a download otherwise. Then **Restore**: *From a
+    backup file* — also from the empty Library ("New phone? Restore from a
+    backup"), or by importing a backup `.zip` like a book. The restore sheet
+    says what the file holds and lets you leave parts out: books (one by
+    one, under *Choose*), reading progress, reading stats, settings,
+    proofreading — what you leave out stays as it is here, and a book left
+    out brings back none of its reading. A reading-data backup finds its
+    books here by id, file or title + author and says which can't come back
+    (`src/restore.js`). **Safety copies** are folded away behind one row: a
+    copy of every record but the book files, taken on the device at the
+    first launch of each new version (before its code reads the library) and
+    before every restore — *Go back* undoes a bad update or a wrong restore
     (`src/backup.js`, `src/lib/backup.js`, `src/lib/zip.js`). Then what Ream
     takes up: used and free,
     with a bar of the four groups, and *What's stored*: every part measured on
@@ -245,7 +252,8 @@ one concern:
 - `src/readbar.js` — the phone's auto-hiding bottom bar (chapter steps, top / end)
 - `src/settings.js` — the Settings screen (from the Library): its tabs and live previews
 - `src/storage.js` — measures what Ream keeps on the device, part by part (Settings → Storage)
-- `src/backup.js` — backup files (make, save, restore) and the safety copies
+- `src/backup.js` — backup files (make, save, restore) and the safety copies;
+  `src/restore.js` — the restore sheet (choosing what comes back)
   taken before each update and restore (their own database, `ream-safety`)
 - `src/readerprefs.js` — the reading settings applied to the reader: theme +
   override CSS per chapter, the reading face loaded once for every chapter,

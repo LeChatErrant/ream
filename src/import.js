@@ -17,6 +17,7 @@ import { el, coverUrls } from "./dom.js";
 import { seriesVolumes } from "./reading.js";
 import { showSuggestSheet, showActionSheet, showConfirmSheet, showNoticeSheet } from "./sheets.js";
 import { renderCurrentRoute } from "./router.js";
+import { isBackupFile, restoreFromFile } from "./restore.js";
 import { refreshChapterNav } from "./reader.js";
 
 // -------------------------------------------------------------------------
@@ -162,6 +163,8 @@ export async function importFiles(fileList) {
   const intoSeriesId = pendingImportSeriesId;
   pendingImportSeriesId = null;
   const all = [...fileList];
+  // A backup .zip picked or dropped on its own, like a book: restore it.
+  if (all.length === 1 && !IMPORTABLE(all[0]) && isBackupFile(all[0])) return restoreFromFile(all[0]);
   const files = all.filter(IMPORTABLE);
   const skipped = all.filter((f) => !IMPORTABLE(f));
   if (!files.length) {

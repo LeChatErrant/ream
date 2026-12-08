@@ -46,10 +46,11 @@ import { measureStorage } from "./storage.js";
 import { largestBooks, partShares } from "./lib/storage.js";
 import { formatBytes } from "./lib/format.js";
 import {
-  KIND, saveMethod, saveAdvice, pickSaveTarget, makeBackup, deliverBackup, openBackup, restoreBackup,
-  listSnapshots, restoreSnapshot, loadLastBackup, lastBackup, lastBackupAt, onBackupChange,
+  KIND, saveMethod, saveAdvice, pickSaveTarget, makeBackup, deliverBackup,
+  listSnapshots, restoreSnapshot, loadLastBackup, lastBackup, backupState, onBackupChange,
 } from "./backup.js";
-import { agoLabel, backupDue } from "./lib/backup.js";
+import { agoLabel } from "./lib/backup.js";
+import { chooseBackupFile, backupInput } from "./restore.js";
 import { READER_THEME_CSS, readerPrefs, pdfThemed, pdfColors, pdfView, restyleReader } from "./readerprefs.js";
 
 const THEME_LABEL = { dark: "Dark", sepia: "Sepia", light: "Light", black: "Black" };
@@ -189,13 +190,14 @@ export function openSettingsTab(id) {
   go({ route: "settings" });
 }
 
-// The Library footer's reminder: shown while there are books and no backup
-// in the last two weeks (src/lib/backup.js backupDue). It opens Storage.
+// The Library footer's reminder: shown while a backup is due — none yet, books
+// in no backup, a lot read since, or two weeks and some reading since
+// (src/lib/backup.js backupStatus). It opens Storage.
 export function refreshBackupNote() {
-  const at = lastBackupAt();
-  const due = READER_SETTINGS && backupDue(at, books.length);
+  const st = backupState();
+  const due = READER_SETTINGS && st.due;
   el.backupNote.hidden = !due;
-  if (due) el.backupNoteText.textContent = at ? `Last backup ${agoLabel(at)} · Back up now` : "Back up your library";
+  if (due) el.backupNoteText.textContent = dueLine(st);
 }
 
 // ---- Screen ---------------------------------------------------------------
@@ -802,13 +804,30 @@ function storageSections() {
 }
 
 // ---- Backup -----------------------------------------------------------------
+// Why a backup is due, in a line (the Library footer) — and under the status
+// in the Backup card.
+const notBacked = (u) => (u.length === 1 ? `“${u[0].title}” isn’t in any backup` : `${u.length} books aren’t in any backup`);
+function dueLine(st) {
+  if (st.reason === "never") return "Back up your library";
+  if (st.reason === "books") return `${notBacked(st.uncovered)} · Back up now`;
+  if (st.reason === "reading") return `${st.chapters} chapters read since your last backup · Back up now`;
+  return `Last backup ${agoLabel(st.at)} · Back up now`;
+}
+function statusLine(st, latest) {
+  if (st.reason === "never") return "Your books and reading live only on this device.";
+  if (st.reason === "books") return `${notBacked(st.uncovered)} yet — back up Everything.`;
+  if (st.reason === "reading") return `${st.chapters} chapters read since then.`;
+  if (st.reason === "time") return "Back up again to keep your latest reading safe.";
+  if (!latest) return "Nothing to back up yet.";
+  const what = `${latest.kind === KIND.full ? "Everything" : "Reading only"}${latest.bytes ? ` · ${formatBytes(latest.bytes)}` : ""}`;
+  return st.chapters ? `${what} · ${st.chapters} ${st.chapters === 1 ? "chapter" : "chapters"} read since` : what;
+}
 // Making a backup file (everything, or the reading data alone), restoring one,
 // and the safety copies kept on the device — src/backup.js does the work.
 // `busy`: { kind, pct } while a backup is made or restored. `ready`: a made
 // backup waiting for the tap that opens the share sheet (iPhone / iPad).
 // `note`: what just happened, under the card.
 const bk = { busy: null, ready: null, note: null, error: false, snapshots: undefined, kind: KIND.full, snapsOpen: false };
-let restoreInput = null;
 
 async function refreshSnapshots() {
   try {
@@ -822,7 +841,6 @@ async function refreshSnapshots() {
 
 const when = (at) =>
   new Date(at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-const day = (at) => new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 const books_ = (n) => `${n} ${n === 1 ? "book" : "books"}`;
 
 function paintBusy() {
@@ -887,51 +905,6 @@ function delivered(via, file, handle) {
   else if (via === "download") setNote(`Downloaded “${file.name}” (${size}).`);
 }
 
-function describeBackup(m) {
-  const s = m.summary || {};
-  const parts = [
-    books_(s.books || 0),
-    s.progress ? `progress in ${s.progress}` : null,
-    s.days ? `${s.days} ${s.days === 1 ? "day" : "days"} of reading stats` : null,
-  ].filter(Boolean);
-  const made = m.createdAt ? `Made on ${day(Date.parse(m.createdAt))}${m.version ? ` with Ream ${m.version}` : ""}` : "A Ream backup";
-  const kind =
-    m.kind === KIND.data
-      ? " It holds the reading data only: its books must already be in your library (or be imported first) to come back."
-      : "";
-  return `${made}: ${parts.join(", ")}.${kind} What it holds replaces the same here; anything else in your library is kept. A safety copy of your library is taken first.`;
-}
-
-async function pickedRestore(file) {
-  if (!file || bk.busy) return;
-  let opened;
-  try {
-    opened = await openBackup(file);
-  } catch (err) {
-    await showNoticeSheet("Can’t restore this file", err?.message || String(err));
-    return;
-  }
-  if (!(await showConfirmSheet("Restore this backup?", describeBackup(opened.manifest), "Restore"))) return;
-  bk.busy = { kind: "restore", pct: 0 };
-  setNote(null);
-  renderList();
-  let result;
-  try {
-    result = await restoreBackup(opened, {
-      onProgress: (f) => {
-        bk.busy.pct = Math.min(100, Math.round(f * 100));
-        paintBusy();
-      },
-    });
-  } catch (err) {
-    console.warn("Restore:", err);
-    bk.busy = null;
-    renderList();
-    await showNoticeSheet("The backup wasn’t restored", `${err?.message || err} Your library is as it was.`);
-    return;
-  }
-  await restored(result);
-}
 async function restored({ books: n, skipped }) {
   const more = skipped.length
     ? ` ${books_(skipped.length)} couldn’t come back because ${skipped.length === 1 ? "its file isn’t" : "their files aren’t"} in the backup or in your library: ${skipped.slice(0, 5).join(", ")}${skipped.length > 5 ? "…" : ""}. Import ${skipped.length === 1 ? "it" : "them"}, then restore again.`
@@ -981,20 +954,9 @@ function progressBar() {
 }
 
 function backupSection() {
-  restoreInput ||= h("input", {
-    type: "file",
-    accept: ".zip,application/zip,application/x-zip-compressed",
-    "data-key": "backup:file",
-    hidden: true,
-    onchange: (e) => {
-      const f = e.target.files?.[0];
-      e.target.value = "";
-      pickedRestore(f);
-    },
-  });
   const { full: lastFull, data: lastData } = lastBackup();
-  const at = lastBackupAt();
-  const due = backupDue(at, books.length);
+  const st = backupState();
+  const { at, due } = st;
   const libBytes = (store.usage?.groups?.find((g) => g.key === "library")?.items || [])
     .filter((i) => i.key !== "details")
     .reduce((n, i) => n + i.bytes, 0);
@@ -1011,15 +973,7 @@ function backupSection() {
       "div",
       { class: "bk-status__text" },
       h("span", { class: "bk-status__title" }, at ? `Backed up ${agoLabel(at)}` : "Not backed up yet"),
-      h(
-        "span",
-        { class: "bk-status__sub" },
-        !at
-          ? "Your books and reading live only on this device."
-          : due
-            ? "Back up again to keep your latest reading safe."
-            : `${latest.kind === KIND.full ? "Everything" : "Reading only"}${latest.bytes ? ` · ${formatBytes(latest.bytes)}` : ""}`
-      )
+      h("span", { class: "bk-status__sub", "data-key": "backup:why" }, statusLine(st, latest))
     )
   );
 
@@ -1073,6 +1027,7 @@ function backupSection() {
 // Restore: from a backup file, or back to one of the safety copies Ream keeps
 // by itself (folded away until asked for).
 function restoreSection() {
+  backupInput(); // there from the start, so a file can be set on it (tests)
   const busy = bk.busy;
   const list_ = bk.snapshots;
   const restoring = busy?.kind === "restore";
@@ -1082,8 +1037,7 @@ function restoreSection() {
     rowHead("From a backup file", restoring ? null : "Nothing else in your library is removed."),
     restoring
       ? null
-      : h("button", { class: "set-btn", type: "button", "data-key": "backup:restore", disabled: !!busy, onclick: () => restoreInput.click() }, "Choose file…"),
-    restoreInput
+      : h("button", { class: "set-btn", type: "button", "data-key": "backup:restore", disabled: !!busy, onclick: chooseBackupFile }, "Choose file…")
   );
   const n = list_?.length;
   const toggleRow = h(

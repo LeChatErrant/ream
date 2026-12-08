@@ -184,6 +184,7 @@ export function buildBackup({ db, local = [], kind = KIND.full, version = "", no
               $ream: "blob",
               path: addFile(fileBlob, `books/${label}.${bookExt(b)}`),
               type: fileBlob.type || "",
+              size: fileBlob.size,
             }
           : { $ream: "omitted", size: fileBlob.size, type: fileBlob.type || "" };
     }
@@ -194,6 +195,7 @@ export function buildBackup({ db, local = [], kind = KIND.full, version = "", no
               $ream: "blob",
               path: addFile(coverBlob, `covers/${label}.${coverExt(coverBlob)}`),
               type: coverBlob.type || "",
+              size: coverBlob.size,
             }
           : { $ream: "omitted", size: coverBlob.size, type: coverBlob.type || "" };
     }
@@ -297,11 +299,14 @@ export function remapIds(value, ids) {
  * How to lay a backup (or snapshot) over the library here.
  * @param {{ books, series, progress, stats, kv }} backup decoded records
  * @param {Array} here the books here, with their files
+ * @param {{ writeBooks?: boolean }} opts writeBooks false: the backup's books
+ *   are only matched to the ones here (to carry their progress over), never
+ *   written — a restore that leaves the books out
  * @returns {{ books, series, progress, stats, kv, skipped: string[], matched: number }}
  *   the records to write (books with their files) and the titles of the books
  *   skipped for want of a file.
  */
-export function planRestore(backup, here) {
+export function planRestore(backup, here, { writeBooks = true } = {}) {
   const ids = new Map(); // backup id → id here, where they differ
   const dropped = new Set();
   const skipped = [];
@@ -334,11 +339,13 @@ export function planRestore(backup, here) {
   matched += ids.size;
   const fix = (v) => remapIds(v, ids);
   return {
-    books: books.map((b) => ({
-      ...fix({ ...b, fileBlob: null, coverBlob: null }),
-      fileBlob: b.fileBlob,
-      coverBlob: b.coverBlob,
-    })),
+    books: !writeBooks
+      ? []
+      : books.map((b) => ({
+          ...fix({ ...b, fileBlob: null, coverBlob: null }),
+          fileBlob: b.fileBlob,
+          coverBlob: b.coverBlob,
+        })),
     series: fix(backup.series || []),
     progress: fix((backup.progress || []).filter((p) => !dropped.has(p.bookId))),
     stats: fix(backup.stats || []),
@@ -394,13 +401,50 @@ export function backupFileName(kind, now = new Date()) {
 export const daysSince = (at, now = Date.now()) => Math.max(0, Math.floor((now - at) / 86400000));
 
 export const REMIND_AFTER_DAYS = 14;
+/** So many chapters read since the last backup: remind, however recent it is. */
+export const REMIND_AFTER_CHAPTERS = 20;
+
+/** Chapters marked read, over every book's progress record. */
+export const doneChapters = (progress = []) =>
+  progress.reduce((n, p) => n + Object.values(p?.chapters || {}).filter((c) => c?.done).length, 0);
+
 /**
- * Whether to remind about backing up: there are books, and no backup was made
- * in the last REMIND_AFTER_DAYS days (or ever).
+ * The books whose file isn't in any full backup: none was made, or they
+ * weren't in the last one (its book ids; a record from before those were
+ * kept goes by when the book was added).
  */
-export function backupDue(lastAt, bookCount, now = Date.now()) {
-  if (!bookCount) return false;
-  return !lastAt || daysSince(lastAt, now) >= REMIND_AFTER_DAYS;
+export function uncoveredBooks(books = [], lastFull = null) {
+  const own = books.filter((b) => isBlob(b.fileBlob) || b.fileSize != null);
+  if (!lastFull) return own;
+  if (Array.isArray(lastFull.ids)) {
+    const ids = new Set(lastFull.ids);
+    return own.filter((b) => !ids.has(b.id));
+  }
+  return own.filter((b) => (b.addedAt || 0) > lastFull.at);
+}
+
+/**
+ * Where backups stand, and whether to remind. `last`: { full?, data? }, each
+ * { at, bytes, ids?, done? } (done: chapters read when it was made).
+ * reason: "never" (no backup yet), "books" (books in no full backup),
+ * "reading" (REMIND_AFTER_CHAPTERS read since), "time" (REMIND_AFTER_DAYS and
+ * some reading since) — or null when nothing is due. Nothing read and nothing
+ * added since the last backup: never due, however old it is.
+ * @returns {{ due: boolean, reason: string|null, at: number|null, uncovered: Array, chapters: number|null, touched: number }}
+ */
+export function backupStatus({ last = {}, books = [], progress = [], now = Date.now() } = {}) {
+  const newest = [last.full, last.data].filter(Boolean).sort((x, y) => y.at - x.at)[0] || null;
+  const at = newest?.at || null;
+  const uncovered = at ? uncoveredBooks(books, last.full) : [];
+  const chapters = newest?.done != null ? Math.max(0, doneChapters(progress) - newest.done) : null;
+  const touched = at ? progress.filter((p) => (p?.updatedAt || 0) > at).length : 0;
+  let reason = null;
+  if (!books.length) reason = null;
+  else if (!at) reason = "never";
+  else if (uncovered.length) reason = "books";
+  else if (chapters != null && chapters >= REMIND_AFTER_CHAPTERS) reason = "reading";
+  else if (daysSince(at, now) >= REMIND_AFTER_DAYS && (chapters || touched)) reason = "time";
+  return { due: !!reason, reason, at, uncovered, chapters, touched };
 }
 
 /** "today", "yesterday", "3 days ago", "5 weeks ago", "3 months ago". */
@@ -443,4 +487,87 @@ export function withoutFiles(value) {
     return out;
   };
   return walk(value);
+}
+
+// ---- Choosing what a restore brings back ------------------------------------
+/** Proofreading's own kv keys and localStorage switches; the rest is settings. */
+export const isProofKv = (k) => String(k).startsWith("proof-");
+export const isProofLocal = (k) => String(k).startsWith("ream-proof");
+const bookOfStat = (id) => {
+  const s = String(id ?? "");
+  const bar = s.lastIndexOf("|");
+  return bar >= 0 ? s.slice(bar + 1) : null;
+};
+const fileIn = (v) => v?.$ream === "blob";
+
+/**
+ * What a backup (its manifest) would bring back here, for the restore sheet:
+ * each book — whether its file is in the backup, or a book here can stand in
+ * for it (a reading-data backup) — and what else it holds.
+ */
+export function previewRestore(manifest, here = []) {
+  const db = manifest?.db || {};
+  const taken = new Set();
+  const books = (db.books || []).map((b) => {
+    const file = fileIn(b.fileBlob);
+    const mine = file ? null : matchBook(b, here, taken);
+    if (mine) taken.add(mine.id);
+    return {
+      id: b.id,
+      title: b.title || b.fileName || "Untitled",
+      author: b.author || "",
+      pdf: isPdf(b),
+      file,
+      here: !!mine || here.some((x) => x.id === b.id),
+      ok: file || !!mine,
+    };
+  });
+  const kv = db.kv || [];
+  const local = manifest?.local || [];
+  return {
+    books,
+    progress: (db.progress || []).length,
+    days: new Set((db.stats || []).map((r) => String(r.id ?? "").split("|")[0])).size,
+    // Always: a setting the backup doesn't hold was at its default there.
+    settings: true,
+    proof: kv.some(([k]) => isProofKv(k)) || local.some(([k]) => isProofLocal(k)),
+  };
+}
+
+/**
+ * A backup's records narrowed to what was chosen. `choice`: { books,
+ * progress, stats, settings, proof } (each on or off) and `only` (the backup
+ * book ids to bring back; others bring nothing — not their progress, not
+ * their stats). Books off: the books chosen aren't written, only matched to
+ * the ones here so their progress and stats can come back. Settings or
+ * proofreading off: theirs here is left alone (`scope` says which kv and
+ * localStorage keys the restore may replace or remove).
+ */
+export function chooseFrom(db, local = [], choice = {}) {
+  const c = { books: true, progress: true, stats: true, settings: true, proof: true, ...choice };
+  const all = db.books || [];
+  const keep = c.only ? all.filter((b) => c.only.has(b.id)) : all;
+  const ids = new Set(keep.map((b) => b.id));
+  const omit = (v) => (fileIn(v) ? { $ream: "omitted", size: v.size ?? null, type: v.type || "" } : v);
+  const kvOn = (k) => (isProofKv(k) ? c.proof : c.settings);
+  const localOn = (k) => (isProofLocal(k) ? c.proof : c.settings);
+  return {
+    db: {
+      books: c.books
+        ? keep
+        : keep.map((b) => ({ ...b, fileBlob: omit(b.fileBlob), coverBlob: omit(b.coverBlob) })),
+      series: c.books ? db.series || [] : [],
+      progress: c.progress ? (db.progress || []).filter((p) => ids.has(p.bookId)) : [],
+      stats: c.stats
+        ? (db.stats || []).filter((r) => {
+            const b = bookOfStat(r.id);
+            return b == null || ids.has(b);
+          })
+        : [],
+      kv: (db.kv || []).filter(([k]) => kvOn(k)),
+    },
+    local: local.filter(([k]) => localOn(k)),
+    scope: { kv: kvOn, local: localOn },
+    writeBooks: c.books,
+  };
 }

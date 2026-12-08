@@ -582,6 +582,19 @@ html { -webkit-tap-highlight-color: transparent; }
   cursor: pointer;
 }
 .empty__cta:hover { background: #333b4a; }
+.empty__restore { margin: 22px 0 0; font: 400 13px var(--font-ui); color: var(--text-dimmest); }
+.empty__restore-btn {
+  appearance: none;
+  border: 0;
+  padding: 4px 2px;
+  background: none;
+  color: var(--text-secondary);
+  font: 500 13px var(--font-ui);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--border-2f);
+  cursor: pointer;
+}
 
 /* =========================================================================
    INFO page (book / series detail) — design 6a
@@ -3199,6 +3212,43 @@ button.st-cal__day { cursor: pointer; -webkit-tap-highlight-color: transparent; 
 .bk-snaps__end { display: flex; align-items: center; gap: 8px; flex: none; color: var(--text-dimmest); }
 .bk-snaps__chev { display: grid; transition: transform 0.2s; }
 .bk-snaps.is-open .bk-snaps__chev { transform: rotate(90deg); }
+/* Restore sheet (src/restore.js): what the backup holds, each part a
+   checkbox; the books one by one under "Choose". */
+.rs-meta { margin: -2px 0 14px; font: 400 12.5px var(--font-ui); color: var(--text-dim); }
+.rs-list { margin: 0 0 12px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.rs-row,
+.rs-book { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 9px 12px; cursor: pointer; }
+.rs-row + .rs-row,
+.rs-row + .rs-books,
+.rs-books + .rs-row { border-top: 1px solid var(--border); }
+.rs-books { background: var(--surface-alt); max-height: 38vh; overflow-y: auto; }
+.rs-book { min-height: 46px; padding-left: 22px; }
+.rs-book + .rs-book { border-top: 1px solid var(--border); }
+.rs-row.is-off,
+.rs-book.is-off { cursor: default; }
+.rs-row.is-off .rs-row__label,
+.rs-book.is-off .rs-book__title { color: var(--text-dim); }
+.rs-check { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--text-primary); cursor: inherit; }
+.rs-row__text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.rs-row__label { font: 500 14px var(--font-ui); color: var(--text-primary); }
+.rs-book__title { font: 500 13.5px var(--font-ui); color: var(--text-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-row__hint { font: 400 12px/1.35 var(--font-ui); color: var(--text-dim); }
+.rs-more {
+  appearance: none;
+  flex: none;
+  min-height: 30px;
+  padding: 4px 12px;
+  border: 1px solid var(--border-2f);
+  border-radius: 999px;
+  background: var(--pill);
+  color: var(--text-primary);
+  font: 500 12.5px var(--font-ui);
+  cursor: pointer;
+}
+.rs-warn { margin: 0 2px 10px; font: 400 12px/1.45 var(--font-ui); color: var(--danger); }
+.rs-foot { margin: 0 2px 18px; font: 400 12px/1.45 var(--font-ui); color: var(--text-dim); }
+#restore-card .bk-progress { margin: 6px 0 14px; }
+#restore-card .pill-btn:disabled { opacity: 0.45; cursor: default; }
 .bk-snaps__about { margin: 0; padding: 10px 14px 12px 31px; border-top: 1px solid var(--border); font: 400 11.5px/1.45 var(--font-ui); color: var(--text-dimmest); }
 @media (hover: hover) {
   .bk-kind:not(:disabled):not(.is-on):hover { border-color: var(--border-2f); }

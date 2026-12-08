@@ -10,7 +10,12 @@ import {
   planRestore,
   reconcileSeries,
   backupFileName,
-  backupDue,
+  backupStatus,
+  uncoveredBooks,
+  doneChapters,
+  previewRestore,
+  chooseFrom,
+  REMIND_AFTER_CHAPTERS,
   agoLabel,
   safeName,
   snapshotsToKeep,
@@ -285,10 +290,6 @@ describe("labels", () => {
     expect(backupFileName(KIND.full, now)).toBe("Ream backup 2026-12-01.zip");
     expect(backupFileName(KIND.data, now)).toBe("Ream reading data 2026-12-01.zip");
     const day = 86400000;
-    expect(backupDue(null, 0)).toBe(false);
-    expect(backupDue(null, 3)).toBe(true);
-    expect(backupDue(Date.now() - 13 * day, 3)).toBe(false);
-    expect(backupDue(Date.now() - 14 * day, 3)).toBe(true);
     const t = now.getTime();
     expect(agoLabel(t, t)).toBe("today");
     expect(agoLabel(t - day, t)).toBe("yesterday");
@@ -314,5 +315,133 @@ describe("snapshots", () => {
       b: null,
       c: { d: "e" },
     });
+  });
+});
+
+describe("backupStatus", () => {
+  const day = 86400000;
+  const now = Date.UTC(2026, 11, 8);
+  const read = (bookId, n, updatedAt = now - 30 * day) => ({
+    bookId,
+    updatedAt,
+    chapters: Object.fromEntries(Array.from({ length: n }, (_, i) => [`c${i}`, { done: true }])),
+  });
+  const lib = [book("a", { addedAt: now - 60 * day }), book("b", { addedAt: now - 60 * day })];
+
+  it("counts chapters read", () => {
+    expect(doneChapters([read("a", 3), { bookId: "b", chapters: { x: { done: false } } }, {}])).toBe(3);
+  });
+
+  it("nothing to back up without books; never backed up is due", () => {
+    expect(backupStatus({ books: [], now }).due).toBe(false);
+    expect(backupStatus({ books: lib, now })).toMatchObject({ due: true, reason: "never" });
+  });
+
+  it("books in no full backup are due — by the ids kept, else by when they were added", () => {
+    const full = { at: now - day, ids: ["a"], done: 0 };
+    const st = backupStatus({ last: { full }, books: lib, now });
+    expect(st).toMatchObject({ due: true, reason: "books" });
+    expect(st.uncovered.map((b) => b.id)).toEqual(["b"]);
+    const old = { at: now - day }; // a record from before ids were kept
+    const late = book("c", { addedAt: now - 1000 });
+    expect(uncoveredBooks([...lib, late], old).map((b) => b.id)).toEqual(["c"]);
+    // A reading-only backup holds no files: every book is still in none.
+    expect(
+      backupStatus({ last: { data: { at: now - day, done: 0 } }, books: lib, now }).uncovered
+    ).toHaveLength(2);
+  });
+
+  it("a lot read since is due however recent; two weeks needs some reading since", () => {
+    const full = (at, done) => ({ full: { at, ids: ["a", "b"], done } });
+    expect(
+      backupStatus({
+        last: full(now - day, 0),
+        books: lib,
+        progress: [read("a", REMIND_AFTER_CHAPTERS)],
+        now,
+      })
+    ).toMatchObject({
+      reason: "reading",
+      chapters: REMIND_AFTER_CHAPTERS,
+    });
+    expect(backupStatus({ last: full(now - day, 0), books: lib, progress: [read("a", 3)], now }).due).toBe(
+      false
+    );
+    // Two weeks, nothing read since: not due.
+    expect(
+      backupStatus({ last: full(now - 20 * day, 3), books: lib, progress: [read("a", 3)], now }).due
+    ).toBe(false);
+    // Two weeks and a chapter since: due.
+    expect(
+      backupStatus({ last: full(now - 20 * day, 2), books: lib, progress: [read("a", 3)], now }).reason
+    ).toBe("time");
+    // Old record (no chapter count): reading since goes by progress updated after it.
+    const old = { full: { at: now - 20 * day, ids: ["a", "b"] } };
+    expect(backupStatus({ last: old, books: lib, progress: [read("a", 3, now - day)], now }).reason).toBe(
+      "time"
+    );
+    expect(backupStatus({ last: old, books: lib, progress: [read("a", 3, now - 30 * day)], now }).due).toBe(
+      false
+    );
+  });
+});
+
+describe("choosing what a restore brings back", () => {
+  const manifest = {
+    kind: KIND.full,
+    db: {
+      books: [
+        { id: "a", title: "A", fileBlob: { $ream: "blob", path: "books/A.epub", size: 5 } },
+        { id: "b", title: "B", fileName: "b.epub", fileBlob: { $ream: "omitted", size: 6 } },
+        { id: "c", title: "C", fileBlob: { $ream: "omitted", size: 7 } },
+      ],
+      series: [{ id: "s", bookIds: ["a", "b"] }],
+      progress: [{ bookId: "a" }, { bookId: "b" }, { bookId: "c" }],
+      stats: [{ id: "d1|a" }, { id: "d1|b" }, { id: "d2|a" }],
+      kv: [
+        ["ui", { theme: "sepia" }],
+        ["proof-decisions", {}],
+      ],
+    },
+    local: [
+      ["ream-proofread", "1"],
+      ["ream-other", "x"],
+    ],
+  };
+
+  it("previews each book: in the file, standing in from here, or unavailable", () => {
+    const here = [{ id: "b2", title: "B", fileName: "b.epub", fileBlob: new Blob(["123456"]) }];
+    const p = previewRestore(manifest, here);
+    expect(p.books.map((b) => [b.id, b.file, b.ok])).toEqual([
+      ["a", true, true],
+      ["b", false, true],
+      ["c", false, false],
+    ]);
+    expect(p).toMatchObject({ progress: 3, days: 2, settings: true, proof: true });
+    expect(previewRestore({ db: { books: [] } }, [])).toMatchObject({ settings: true, proof: false });
+  });
+
+  it("leaves out unchosen books — with their progress and stats — and unchosen parts", () => {
+    const c = chooseFrom(manifest.db, manifest.local, { only: new Set(["a"]), settings: false });
+    expect(c.db.books.map((b) => b.id)).toEqual(["a"]);
+    expect(c.db.progress).toEqual([{ bookId: "a" }]);
+    expect(c.db.stats.map((r) => r.id)).toEqual(["d1|a", "d2|a"]);
+    expect(c.db.kv.map(([k]) => k)).toEqual(["proof-decisions"]);
+    expect(c.local.map(([k]) => k)).toEqual(["ream-proofread"]);
+    expect(c.scope.kv("ui")).toBe(false);
+    expect(c.scope.kv("proof-package")).toBe(true);
+    expect(c.writeBooks).toBe(true);
+  });
+
+  it("books off: the files aren't read and the books aren't written, but progress still maps", () => {
+    const c = chooseFrom(manifest.db, manifest.local, { books: false, stats: false });
+    expect(filePaths(c.db).size).toBe(0);
+    expect(c.db.books[0].fileBlob).toEqual({ $ream: "omitted", size: 5, type: "" });
+    expect(c.db.series).toEqual([]);
+    expect(c.db.stats).toEqual([]);
+    const here = [{ ...book("a"), title: "A" }];
+    const plan = planRestore(decode(c.db, new Map()), here, { writeBooks: c.writeBooks });
+    expect(plan.books).toEqual([]);
+    expect(plan.progress.map((p) => p.bookId)).toEqual(["a"]);
   });
 });

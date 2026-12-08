@@ -19,6 +19,7 @@ import { openInfoMenu, infoModel } from "./info.js";
 import { weekStrip } from "./statsview.js";
 import { statsOn } from "./lib/features.js";
 import { pickFiles, openDevSeedMenu, groupIntoSeries } from "./import.js";
+import { chooseBackupFile } from "./restore.js";
 import { showNameSheet, showConfirmSheet, showActionSheet } from "./sheets.js";
 
 let libFilter = "";
@@ -283,7 +284,13 @@ function emptyState() {
       "Add an .epub (or a PDF) from your files and it stays on this device — covers, chapters and your place in it."
     ),
     cta,
-    h("p", { class: "empty__hint wide-only" }, "Or drop .epub or PDF files anywhere in this window.")
+    h("p", { class: "empty__hint wide-only" }, "Or drop .epub or PDF files anywhere in this window."),
+    h(
+      "p",
+      { class: "empty__restore" },
+      "New phone? ",
+      h("button", { class: "empty__restore-btn", type: "button", "data-key": "empty:restore", onclick: chooseBackupFile }, "Restore from a backup")
+    )
   );
 }
 

@@ -20,11 +20,13 @@
 // on this device: they don't replace a backup.
 // =========================================================================
 import { dumpStores, writeStores } from "./db.js";
+import { books, progressMap } from "./state.js";
 import { flushStats } from "./stats.js";
 import { zip, unzip } from "./lib/zip.js";
 import {
   MANIFEST, KIND, buildBackup, checkManifest, filePaths, decode, planRestore, reconcileSeries, backupFileName,
   isTransientLocal, isReamLocal, isDeviceKv, snapshotsToKeep, withoutFiles,
+  doneChapters, backupStatus, chooseFrom,
 } from "./lib/backup.js";
 
 const VERSION = __APP_VERSION__;
@@ -95,12 +97,19 @@ export const lastBackup = () => last || {};
 export const lastBackupAt = () => Math.max(0, last?.full?.at || 0, last?.data?.at || 0) || null;
 const listeners = new Set();
 export const onBackupChange = (fn) => listeners.add(fn);
-async function noteBackup(kind, bytes) {
+// Each kind's last: when, how big, the books whose file it holds (full) and
+// how many chapters were read then — for "books in no backup" and "chapters
+// read since".
+const readNow = () => doneChapters(Object.values(progressMap));
+const filedIds = () => books.filter((b) => b.fileBlob instanceof Blob).map((b) => b.id);
+async function noteBackup(kind, bytes, rec = {}) {
   await loadLastBackup();
-  last = { ...last, [kind]: { at: Date.now(), bytes } };
+  last = { ...last, [kind]: { at: Date.now(), bytes, done: readNow(), ...(kind === KIND.full ? { ids: filedIds() } : {}), ...rec } };
   await metaSet("lastBackup", last).catch(() => {});
   for (const fn of listeners) fn();
 }
+/** Where backups stand here (src/lib/backup.js backupStatus). */
+export const backupState = () => backupStatus({ last: lastBackup(), books, progress: Object.values(progressMap) });
 
 // ---- Making a backup ----------------------------------------------------------
 const ZIP_TYPES = [{ description: "Ream backup", accept: { "application/zip": [".zip"] } }];
@@ -209,14 +218,18 @@ export async function openBackup(file) {
   } catch (e) {
     throw new Error(e?.message?.includes("damaged") ? e.message : "This backup file is damaged.", { cause: e });
   }
-  return { manifest: checkManifest(manifest), entries };
+  return { manifest: checkManifest(manifest), entries, file };
 }
 
 // Lay decoded records over the library, in one transaction, after a safety copy.
-async function apply(records, local, reason) {
+// `scope`: which kv / localStorage keys this restore may replace or remove
+// (all, unless settings or proofreading were left out); `writeBooks`: false
+// when the books were left out.
+const ALL = { kv: () => true, local: () => true };
+async function apply(records, local, reason, { scope = ALL, writeBooks = true } = {}) {
   const here = await gather();
   await saveSnapshot(reason, here);
-  const plan = planRestore(records, here.db.books);
+  const plan = planRestore(records, here.db.books, { writeBooks });
   // The library as it will be, to tidy series against.
   const books = new Map(here.db.books.map((b) => [b.id, b]));
   for (const b of plan.books) books.set(b.id, b);
@@ -231,7 +244,7 @@ async function apply(records, local, reason) {
   // Settings and proofreading come back whole: a key the backup doesn't hold
   // was at its default there (a setting never changed), so it goes here too.
   const keepKv = new Set(plan.kv.map(([k]) => k));
-  const removeKv = here.db.kv.map(([k]) => k).filter((k) => !keepKv.has(k) && !isDeviceKv(k));
+  const removeKv = here.db.kv.map(([k]) => k).filter((k) => !keepKv.has(k) && !isDeviceKv(k) && scope.kv(k));
 
   await writeStores({
     put: {
@@ -249,20 +262,21 @@ async function apply(records, local, reason) {
     // the settings; other keys on this origin aren't Ream's to touch.
     const restoredLocal = new Map((local || []).filter(([k]) => !isTransientLocal(k)));
     for (const k of Object.keys(localStorage))
-      if (isTransientLocal(k) || (isReamLocal(k) && !restoredLocal.has(k))) localStorage.removeItem(k);
+      if (isTransientLocal(k) || (isReamLocal(k) && scope.local(k) && !restoredLocal.has(k))) localStorage.removeItem(k);
     for (const [k, v] of restoredLocal) localStorage.setItem(k, v);
   } catch {
     /* no localStorage: the proofreading switches stay as they are */
   }
-  return { books: plan.books.length, skipped: plan.skipped };
+  return { books: plan.books.length, ids: plan.books.map((b) => b.id), skipped: plan.skipped };
 }
 
 /**
  * Restore an opened backup. `onProgress(fraction)` follows the files being
  * checked. Resolves to { books, skipped: [titles] }; reload the app after.
  */
-export async function restoreBackup({ manifest, entries }, { onProgress } = {}) {
-  const wanted = filePaths(manifest.db);
+export async function restoreBackup({ manifest, entries, file }, { onProgress, choice } = {}) {
+  const chosen = chooseFrom(manifest.db, manifest.local || [], choice);
+  const wanted = filePaths(chosen.db); // only the files of what was chosen are read
   let total = 0;
   for (const p of wanted.keys()) total += entries.get(p)?.size || 0;
   let done = 0;
@@ -276,7 +290,34 @@ export async function restoreBackup({ manifest, entries }, { onProgress } = {}) 
     done += entry.size;
     onProgress?.(total ? done / total : 1);
   }
-  return apply(decode(manifest.db, files), manifest.local, "restore");
+  const out = await apply(decode(chosen.db, files), chosen.local, "restore", chosen);
+  await noteRestored(manifest, file, out);
+  return out;
+}
+// The file just restored is a backup too: on a new device, the books it
+// brought back are in it, so they aren't "in no backup". Kept only when newer
+// than the last backup made here.
+async function noteRestored(manifest, file, out) {
+  const at = Date.parse(manifest.createdAt);
+  if (!at) return;
+  await loadLastBackup();
+  const kind = manifest.kind === KIND.data ? KIND.data : KIND.full;
+  if ((last[kind]?.at || 0) >= at) return;
+  // Books whose file this backup holds (restored or not), plus those the
+  // last full backup already covered.
+  const inFile = (manifest.db.books || []).filter((b) => b.fileBlob?.$ream === "blob").map((b) => b.id);
+  const prev = last.full;
+  const prevIds = !prev ? [] : prev.ids || books.filter((b) => (b.addedAt || 0) <= prev.at).map((b) => b.id);
+  last = {
+    ...last,
+    [kind]: {
+      at,
+      bytes: file?.size || 0,
+      done: null,
+      ...(kind === KIND.full ? { ids: [...new Set([...prevIds, ...inFile, ...out.ids])] } : {}),
+    },
+  };
+  await metaSet("lastBackup", last).catch(() => {});
 }
 
 // ---- Safety copies ------------------------------------------------------------
@@ -341,3 +382,4 @@ export async function restoreSnapshot(id) {
 export const snapshotRecords = () => safety("snapshots", "readonly", (os) => os.getAll()).catch(() => []);
 
 export { KIND };
+export { previewRestore } from "./lib/backup.js";

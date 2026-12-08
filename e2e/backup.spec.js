@@ -76,17 +76,20 @@ async function backUp(page, kind, testInfo) {
   return path;
 }
 
-async function restore(page, path, { expectBody } = {}) {
+// Open a backup file in the restore sheet, optionally change what comes back
+// (`choose`), restore it, and reload. Returns what the sheet said came back.
+async function restore(page, path, { choose } = {}) {
   await page.locator("[data-key='backup:file']").setInputFiles(path);
-  await expect(page.locator("#confirm-title")).toHaveText("Restore this backup?");
-  if (expectBody) await expect(page.locator("#confirm-body")).toContainText(expectBody);
-  await page.locator("#confirm-ok").click();
-  await expect(page.locator("#confirm-title")).toHaveText("Restored");
-  const body = await page.locator("#confirm-body").textContent();
-  await Promise.all([page.waitForEvent("load"), page.locator("#confirm-ok").click()]);
+  await expect(page.locator("#restore-title")).toHaveText("Restore this backup?");
+  if (choose) await choose(page);
+  await page.locator("#restore-ok").click();
+  await expect(page.locator("#restore-title")).toHaveText("Restored");
+  const body = await page.locator("#restore-body").textContent();
+  await Promise.all([page.waitForEvent("load"), page.locator("#restore-ok").click()]);
   await expect(page.locator("#library")).toBeVisible();
   return body;
 }
+const sheet = (page, key) => page.locator(`#restore-card [data-key='restore:${key}']`);
 
 async function freshDevice(browser) {
   const ctx = await browser.newContext(test.info().project.use);
@@ -120,8 +123,14 @@ test.describe("backup", () => {
     // A new phone: nothing there, then the backup.
     const { ctx, page: other } = await freshDevice(browser);
     await openStorage(other);
-    const msg = await restore(other, path, { expectBody: "1 book, progress in 1" });
-    expect(msg).toContain("1 book and your reading are back.");
+    const msg = await restore(other, path, {
+      choose: async (p) => {
+        await expect(sheet(p, "meta")).toContainText("Everything");
+        await expect(sheet(p, "books")).toContainText("1 of 1");
+        await expect(sheet(p, "progress")).toContainText("1 book");
+      },
+    });
+    expect(msg).toContain("Back: 1 book, your progress");
     await expect(tile(other, "The Lamplighter")).toBeVisible();
     const [book] = await dump(other, "books");
     const [orig] = await dump(page, "books");
@@ -163,7 +172,7 @@ test.describe("backup", () => {
     const [fresh] = await dump(other, "books");
     expect(await dump(other, "progress")).toEqual([]);
     await openStorage(other);
-    await restore(other, path, { expectBody: "reading data only" });
+    await restore(other, path, { choose: (p) => expect(sheet(p, "meta")).toContainText("Reading only") });
     const [after] = await dump(other, "progress");
     // The same reading, now on this device's copy of the book.
     expect(after).toEqual({ ...before, bookId: fresh.id });
@@ -188,8 +197,13 @@ test.describe("backup", () => {
     const path = await backUp(page, "data", testInfo);
     const { ctx, page: other } = await freshDevice(browser);
     await openStorage(other);
-    const msg = await restore(other, path);
-    expect(msg).toContain("The Lamplighter");
+    await other.locator("[data-key='backup:file']").setInputFiles(path);
+    await expect(sheet(other, "missing")).toContainText("1 book can’t come back");
+    await expect(sheet(other, "books").locator("input")).toBeDisabled();
+    await other.locator("[data-key='restore:pick-books']").click();
+    await expect(other.locator("#restore-card [data-book]")).toContainText("Not here — import it first");
+    await other.locator("#restore-cancel").click();
+    await expect(other.locator("#restore-sheet")).toBeHidden();
     expect(await dump(other, "books")).toEqual([]);
     await ctx.close();
   });
@@ -300,4 +314,87 @@ test.describe("backup", () => {
     await expect(page.locator("[data-snapshot='restore']")).toHaveCount(1);
     await expect(page.locator("[data-part='snapshots']")).toContainText("2 copies");
   });
+});
+
+test.describe("restore", () => {
+  async function fullBackupOf(page, testInfo, ...books) {
+    await noPicker(page);
+    await openApp(page);
+    for (const [file, title] of books) await importBook(page, file, title);
+    await openStorage(page);
+    return backUp(page, "full", testInfo);
+  }
+
+  test("a new phone restores from the empty Library, and only the books chosen", async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const path = await fullBackupOf(
+      page,
+      testInfo,
+      ["basic.epub", "The Lamplighter"],
+      ["long.epub", "Long Road"]
+    );
+    const { ctx, page: other } = await freshDevice(browser);
+    const chooser = other.waitForEvent("filechooser");
+    await other.locator("[data-key='empty:restore']").click();
+    await (await chooser).setFiles(path);
+    await expect(other.locator("#restore-title")).toHaveText("Restore this backup?");
+    await expect(sheet(other, "books")).toContainText("2 of 2");
+    await other.locator("[data-key='restore:pick-books']").click();
+    await other
+      .locator("#restore-card [data-book]")
+      .filter({ hasText: "Long Road" })
+      .locator("input")
+      .uncheck();
+    await expect(sheet(other, "books")).toContainText("1 of 2");
+    await other.locator("#restore-ok").click();
+    await expect(other.locator("#restore-body")).toContainText("Back: 1 book");
+    await Promise.all([other.waitForEvent("load"), other.locator("#restore-ok").click()]);
+    await expect(tile(other, "The Lamplighter")).toBeVisible();
+    await expect(tile(other, "Long Road")).toHaveCount(0);
+    // What came back is in that backup file: nothing to remind about.
+    await expect(other.locator("#backup-note")).toBeHidden();
+    await ctx.close();
+  });
+
+  test("a backup .zip picked like a book opens the restore", async ({ page }, testInfo) => {
+    const path = await fullBackupOf(page, testInfo, ["basic.epub", "The Lamplighter"]);
+    await page.goBack();
+    await page.setInputFiles("#file-input", path);
+    await expect(page.locator("#restore-title")).toHaveText("Restore this backup?");
+    await page.locator("#restore-cancel").click();
+    await expect(page.locator("#restore-sheet")).toBeHidden();
+  });
+
+  test("a part left out stays as it is here", async ({ page }, testInfo) => {
+    const path = await fullBackupOf(page, testInfo, ["basic.epub", "The Lamplighter"]);
+    await page.getByRole("tab", { name: "Books" }).click();
+    await page.locator(".set-theme[aria-label='Sepia']").click();
+    await page.getByRole("tab", { name: "Storage" }).click();
+    await restore(page, path, { choose: (p) => sheet(p, "settings").locator("input").uncheck() });
+    await page.locator("#lib-settings").click();
+    await page.getByRole("tab", { name: "Books" }).click();
+    await expect(page.locator(".set-theme[aria-label='Sepia']")).toHaveAttribute("aria-checked", "true");
+    // With settings in, the backup's look comes back.
+    await page.getByRole("tab", { name: "Storage" }).click();
+    await restore(page, path);
+    await page.locator("#lib-settings").click();
+    await page.getByRole("tab", { name: "Books" }).click();
+    await expect(page.locator(".set-theme[aria-label='Dark']")).toHaveAttribute("aria-checked", "true");
+  });
+});
+
+test("a book imported after the last full backup is called out", async ({ page }, testInfo) => {
+  await noPicker(page);
+  await openApp(page);
+  await importBook(page, "basic.epub", "The Lamplighter");
+  await openStorage(page);
+  await backUp(page, "full", testInfo);
+  await page.goBack();
+  await expect(page.locator("#backup-note")).toBeHidden();
+  await importBook(page, "long.epub", "Long Road");
+  await expect(page.locator("#backup-note")).toHaveText("“Long Road” isn’t in any backup · Back up now");
+  await page.locator("#backup-note").click();
+  await expect(page.locator("[data-key='backup:why']")).toContainText("“Long Road” isn’t in any backup yet");
 });

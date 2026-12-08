@@ -250,6 +250,12 @@
         </div>
       </div>
 
+      <!-- Restore sheet — what a backup file holds, what to bring back (src/restore.js). -->
+      <div id="restore-sheet" class="sheet" hidden>
+        <div class="sheet-scrim" id="restore-scrim"></div>
+        <div class="sheet-card" id="restore-card" role="dialog" aria-modal="true" aria-labelledby="restore-title"></div>
+      </div>
+
       <!-- Install-help sheet (shown on iOS, where the OS has no install prompt). -->
       <div id="install-sheet" class="sheet" hidden>
         <div class="sheet-scrim" id="install-scrim"></div>
@@ -294,7 +300,7 @@
         <span id="busy-toast-text" class="update-banner__text"></span>
       </div>
 
-      <input id="file-input" type="file" accept=".epub,application/epub+zip,.pdf,application/pdf" multiple hidden />
+      <input id="file-input" type="file" accept=".epub,application/epub+zip,.pdf,application/pdf,.zip" multiple hidden />
     </div>
 
     <script type="module" src="/src/main.js"></script>
