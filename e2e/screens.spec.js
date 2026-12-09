@@ -118,9 +118,9 @@ test.describe("screens", () => {
     await expect(sw).toHaveAttribute("aria-checked", "true");
     await page.goBack();
     await expect(strip.locator(".st-strip__v")).toHaveText(/\d+ min/);
-    // A quiet line under the Continue card, not a second card: Continue stays
-    // the page's one raised surface (no "This week" heading, no fill).
-    await expect(strip.locator(".st-strip__k")).toHaveText("This week");
+    // Open under the Continue card, not a second card: Continue stays the
+    // page's one raised surface (no "This week" heading, no fill).
+    await expect(strip.locator(".st-strip__k")).toHaveText("this week");
     await expect(page.locator("#lib-body .lib-section--strip .lib-label")).toHaveCount(0);
     expect(await strip.evaluate((b) => getComputedStyle(b).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
     await strip.click();

@@ -54,7 +54,7 @@ export function renderLibrary() {
   // Continue section.
   const cont = continueTarget();
   if (cont && !libFilter) body.append(continueSection(cont));
-  // This week's reading, the way into the overall stats: one quiet line under
+  // This week's reading, the way into the overall stats: open (no card) under
   // the Continue card, so Continue stays the page's only raised card.
   const strip = libFilter || !statsOn(ui.stats) ? null : weekStrip();
   if (strip) body.append(h("section", { class: "lib-section lib-section--strip" }, strip));

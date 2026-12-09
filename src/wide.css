@@ -150,14 +150,10 @@
   }
   .continue-card:hover .continue-card__cta { background: #333b4a; }
 
-  /* This week — the quiet line under the Continue card (style.css). Its text
-     lines up with the card's title column; the info page keeps the card. */
-  .lib-section--strip { padding-top: 8px; }
-  .st-strip:not(.st-strip--quiet) { padding: 16px 22px 14px 22px; border-radius: 14px; }
-  .st-strip--quiet { padding: 6px 22px 6px 16px; }
-  .st-strip--quiet .st-strip__text,
-  .st-strip--quiet .st-strip__v,
-  .st-strip--quiet .st-strip__ref { font-size: 13px; }
+  /* This week — open under the Continue card (style.css); the info page's
+     strip keeps its card. */
+  .lib-section--strip { padding-top: 16px; }
+  .st-strip:not(.st-strip--open) { padding: 16px 22px 14px 22px; border-radius: 14px; }
 
   /* Shelf — as many columns as fit, instead of three stretched ones. */
   .lib-section--grid { padding-top: 36px; }

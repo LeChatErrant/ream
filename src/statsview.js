@@ -1109,18 +1109,17 @@ function weekBars(week) {
   return bars;
 }
 
-// `key` (the Library's quiet line) leads the text with what it measures and
-// turns the strip from a card into one borderless row.
+// `key` (the Library's open strip) follows the value with what it measures —
+// "1 h this week" — and drops the card's filled surface.
 function stripButton(value, sub, week, onclick, key = null) {
   return h(
     "button",
-    { class: "st-strip" + (key ? " st-strip--quiet" : ""), onclick, "aria-label": "Reading stats" },
+    { class: "st-strip" + (key ? " st-strip--open" : ""), onclick, "aria-label": "Reading stats" },
     h(
       "span",
       { class: "st-strip__text" },
-      key ? h("span", { class: "st-strip__k" }, key) : null,
-      h("span", { class: "st-strip__v" }, value),
-      h("span", { class: "st-strip__ref" }, sub)
+      h("span", { class: "st-strip__v" }, value, key ? h("span", { class: "st-strip__k" }, key) : null),
+      sub ? h("span", { class: "st-strip__ref" }, sub) : null
     ),
     week ? weekBars(week) : null,
     h("span", { class: "st-strip__chev" }, svg(ICON.chevron))
@@ -1128,9 +1127,9 @@ function stripButton(value, sub, week, onclick, key = null) {
 }
 
 /**
- * The Library's "This week" line: this week's reading time against last
- * week's, and a bar per day. Taps through to the overall stats screen. A quiet
- * row under the Continue card, never a second card beside it.
+ * The Library's "This week" strip: this week's reading time against last
+ * week's, and a bar per day. Taps through to the overall stats screen. Open
+ * (no card) under the Continue card, so Continue stays the one raised card.
  */
 export function weekStrip() {
   if (!hasAnyStats()) return null;
@@ -1139,11 +1138,11 @@ export function weekStrip() {
   const lw = addDays(mon, -7);
   const last = sumRange(days, lw, addDays(lw, 6)).ms;
   return stripButton(
-    total >= MIN_DAY_MS ? formatDuration(total) : "nothing yet",
-    last >= MIN_DAY_MS ? `last week ${formatDuration(last)}` : "",
+    total >= MIN_DAY_MS ? formatDuration(total) : "Nothing yet",
+    last >= MIN_DAY_MS ? `Last week ${formatDuration(last)}` : "",
     week,
     () => go({ route: "stats", kind: "all" }),
-    "This week"
+    "this week"
   );
 }
 
