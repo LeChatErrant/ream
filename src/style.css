@@ -439,7 +439,6 @@ html { -webkit-tap-highlight-color: transparent; }
 }
 
 /* Selection mode */
-#app.selecting .tile--series,
 #app.selecting .tile--import { opacity: 0.55; pointer-events: none; }
 .tile--selectable .tile__cover { transition: outline 0.12s; }
 .tile--selectable:not(.tile--selected) { opacity: 0.55; }
@@ -495,6 +494,10 @@ html { -webkit-tap-highlight-color: transparent; }
   }
   .tile__more svg { width: 16px; height: 16px; }
   .tile--series:hover .tile__more { opacity: 1; }
+  /* The select ring takes the corner on a series too; ⋯ sits beside it, and
+     steps aside while selecting (the bar's ⋯ takes over). */
+  .tile--series .tile__more { right: 28px; }
+  #app.selecting .tile__more { display: none; }
   .tile__more:hover { background: rgba(10, 12, 16, 0.92); }
 
   /* Volume row: ⋯ at the end of the row. */
@@ -1252,7 +1255,8 @@ html { -webkit-tap-highlight-color: transparent; }
 }
 .select-bar__cancel:hover { background: var(--row-current); color: var(--text-secondary); }
 .select-bar__count { flex: 1; font: 500 14px var(--font-ui); color: var(--text-secondary); }
-.select-bar__group {
+.select-bar__group,
+.select-bar__all {
   appearance: none;
   border: 0;
   background: transparent;
@@ -1261,7 +1265,9 @@ html { -webkit-tap-highlight-color: transparent; }
   cursor: pointer;
   padding: 8px 6px;
 }
-.select-bar__group:hover:not(:disabled) { color: #a9b3c1; }
+.select-bar__group:hover:not(:disabled),
+.select-bar__all:hover { color: #a9b3c1; }
+.select-bar__all { color: var(--text-muted); }
 .select-bar__group:disabled { opacity: 0.4; cursor: default; }
 .select-bar__delete {
   appearance: none;
@@ -1273,6 +1279,31 @@ html { -webkit-tap-highlight-color: transparent; }
   padding: 8px 6px;
 }
 .select-bar__delete:hover { color: var(--danger-hover); }
+/* One item selected: its own actions, as its long-press used to raise. */
+.select-bar__more {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.select-bar__more[hidden] { display: none; }
+.select-bar__more:hover { background: var(--row-current); color: var(--text-secondary); }
+/* "Add to “<series>”" on a wide screen: a long series name is cut short. */
+.select-bar__long {
+  display: inline-block;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
 
 /* =========================================================================
    Sheets — suggestion, name prompt, install help
@@ -1305,7 +1336,7 @@ html { -webkit-tap-highlight-color: transparent; }
 }
 .suggest-title, .sheet-title { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--text-secondary); }
 .sheet-title { font-size: 16px; }
-.suggest-body { white-space: pre-line; margin: 0 0 18px; font: 300 13.5px/1.55 var(--font-serif); color: var(--text-muted2); }
+.suggest-body { white-space: pre-line; margin: 0 0 18px; font: 400 13.5px/1.55 var(--font-ui); color: var(--text-muted2); }
 .suggest-actions { display: flex; align-items: center; gap: 14px; }
 .text-btn {
   appearance: none;

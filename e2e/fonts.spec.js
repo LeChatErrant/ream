@@ -3,7 +3,7 @@
 // ask for a face the device lacks (the default once asked for Georgia, which
 // Android doesn't have, so Android readers got Noto Serif under Georgia's
 // name), so this asks Chromium which font it actually drew the text with.
-import { test, expect, openApp, importBook, startReading, chapter } from "./helpers.js";
+import { test, expect, openApp, importBook, importBooks, startReading, chapter } from "./helpers.js";
 
 // Setting → the face that must draw the body text, bundled (true) or the
 // device's own (false: System, by design).
@@ -222,5 +222,19 @@ test.describe("typefaces", () => {
         }, label)
         .toEqual([{ name: expect.stringMatching(family), bundled: true }]);
     }
+  });
+
+  // A dialog's text is part of the app, not of a book: it is drawn in the
+  // app's own sans-serif, like its title and buttons — not in the reading
+  // serif (it once was Spectral, which looked out of place).
+  test("a dialog's text is drawn in the app's sans-serif, like its title", async ({ page }) => {
+    await openApp(page);
+    await importBooks(page, "notes.txt");
+    await expect(page.locator("#confirm-title")).toHaveText("Nothing to import");
+    const family = (sel) => page.locator(sel).evaluate((n) => getComputedStyle(n).fontFamily);
+    expect(await family("#confirm-body")).toBe(await family("#confirm-title"));
+    await expect
+      .poll(async () => (await drawnFonts(page, "notes.txt")).map((f) => f.isCustomFont))
+      .toEqual([false]);
   });
 });
