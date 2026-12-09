@@ -180,6 +180,37 @@ export async function migrateProgressRecords() {
   }
 }
 
+// Take a book out of its series. A series that drops below two volumes is
+// dissolved back into standalone books. Doesn't save the book itself.
+async function leaveSeries(b) {
+  const s = b.seriesId ? seriesById(b.seriesId) : null;
+  b.seriesId = null;
+  if (!s) return;
+  s.bookIds = s.bookIds.filter((x) => x !== b.id);
+  if (s.bookIds.length < 2) {
+    for (const rid of s.bookIds) {
+      const rb = bookById(rid);
+      if (rb) {
+        rb.seriesId = null;
+        await dbPut("books", rb);
+      }
+    }
+    series = series.filter((x) => x.id !== s.id);
+    await dbDelete("series", s.id);
+  } else {
+    await dbPut("series", s);
+  }
+}
+
+// A series volume back on the shelf as a standalone book — its file and your
+// place in it stay. Pure data operation — the caller re-renders.
+export async function removeFromSeries(id) {
+  const b = bookById(id);
+  if (!b?.seriesId) return;
+  await leaveSeries(b);
+  await dbPut("books", b);
+}
+
 // Delete a book everywhere: the stored epub, its reading position and its cached
 // cover URL all go. A series that drops below two volumes is dissolved back into
 // standalone books. Pure data operation — the caller re-renders.
@@ -187,25 +218,7 @@ export async function deleteBook(id) {
   const b = bookById(id);
   if (!b) return;
 
-  if (b.seriesId) {
-    const s = seriesById(b.seriesId);
-    if (s) {
-      s.bookIds = s.bookIds.filter((x) => x !== id);
-      if (s.bookIds.length < 2) {
-        for (const rid of s.bookIds) {
-          const rb = bookById(rid);
-          if (rb) {
-            rb.seriesId = null;
-            await dbPut("books", rb);
-          }
-        }
-        series = series.filter((x) => x.id !== s.id);
-        await dbDelete("series", s.id);
-      } else {
-        await dbPut("series", s);
-      }
-    }
-  }
+  await leaveSeries(b);
 
   books = books.filter((x) => x.id !== id);
   await clearProgress(id);

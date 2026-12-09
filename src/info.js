@@ -6,7 +6,7 @@
 // volume sheet raised by long-pressing a volume row.
 // =========================================================================
 import { el, h, svg, ICON, coverNode, coverUrlFor, progressBar, attachLongPress, attachOrderDrag } from "./dom.js";
-import { progressMap, ui, bookById, seriesById, deleteBook, markBookRead, clearProgress } from "./state.js";
+import { progressMap, ui, bookById, seriesById, deleteBook, removeFromSeries, markBookRead, clearProgress } from "./state.js";
 import { dbPut } from "./db.js";
 import { stripVolume } from "./lib/text.js";
 import { chapterCount } from "./lib/chapters.js";
@@ -481,6 +481,15 @@ async function confirmDeleteBook(b) {
   go({ route: "library" });
 }
 
+// Nothing is lost (the book keeps its file and your place), so no confirmation:
+// it's back on the shelf, and "Add to series…" puts it back.
+async function takeOutOfSeries(book) {
+  const seriesId = book.seriesId;
+  await removeFromSeries(book.id);
+  if (seriesId && seriesById(seriesId)) renderInfo("series", seriesId, { keepScroll: true });
+  else go({ route: "library" });
+}
+
 async function confirmDeleteVolume(book) {
   const ok = await showConfirmSheet(
     "Delete this volume?",
@@ -757,7 +766,8 @@ function showSeriesDetails(s) {
 
 // =========================================================================
 // Volume sheet (design 7a) — tapping a volume row raises this; it does not
-// start reading. Continue / Chapters push the reader; Remove drops the volume.
+// start reading. Continue / Chapters push the reader; Remove from series puts
+// the volume back on the shelf as a book; Delete drops it from the device.
 // =========================================================================
 function hideVolumeSheet() {
   el.volumeSheet.hidden = true;
@@ -788,7 +798,8 @@ function showVolumeSheet(s, book, start, end) {
   // Volume overflow menu (⋯) and the Edit-details editor both act on this
   // volume as if it were a standalone book.
   const editVolume = () => closeOverlay(() => showEditDetails(infoModel("book", book.id)));
-  const removeVolume = () => closeOverlay(() => confirmDeleteVolume(book));
+  const removeVolume = () => closeOverlay(() => takeOutOfSeries(book));
+  const deleteVolume = () => closeOverlay(() => confirmDeleteVolume(book));
   const markVolume = () =>
     closeOverlay(() => (pct >= 100 ? confirmMarkUnread([book], displayTitle(book)) : markRead([book])));
 
@@ -830,7 +841,8 @@ function showVolumeSheet(s, book, start, end) {
       { class: "vsheet__textactions" },
       h("button", { class: "text-btn", onclick: editVolume }, "Edit details"),
       h("button", { class: "text-btn", onclick: markVolume }, pct >= 100 ? "Mark as unread" : "Mark as read"),
-      h("button", { class: "text-btn text-btn--danger", onclick: removeVolume }, "Remove from series")
+      h("button", { class: "text-btn", onclick: removeVolume }, "Remove from series"),
+      h("button", { class: "text-btn text-btn--danger", onclick: deleteVolume }, "Delete")
     )
   );
 

@@ -58,6 +58,33 @@ test.describe("series", () => {
     await expect(page.locator("#volume-card")).not.toContainText("null");
   });
 
+  test("Remove from series puts the volume back on the shelf, kept; Delete is separate", async ({ page }) => {
+    await openApp(page);
+    await importBooks(page, "vol1.epub", "vol2.epub", "vol3-labelled.epub");
+    await page.locator("#suggest-group").click();
+    await expect(tiles(page)).toHaveCount(1);
+    await expect(tile(page, "Ember Saga").locator(".tile__meta")).toHaveText("3 volumes");
+
+    await tile(page, "Ember Saga").locator(".tile__cover").click();
+    await page
+      .locator(".vrow__more")
+      .last()
+      .evaluate((b) => b.click());
+    await expect(page.locator("#volume-card .text-btn--danger")).toHaveText("Delete");
+    await page.locator("#volume-card .text-btn", { hasText: "Remove from series" }).click();
+    // No confirmation — nothing is lost; the series page stays, one volume short.
+    await expect(page.locator("#confirm-sheet")).toBeHidden();
+    await expect(page.locator("#info-screen .vrow__more")).toHaveCount(2);
+
+    await page.goto("./");
+    await expect(tiles(page)).toHaveCount(2);
+    await expect(page.locator("#lib-body .tile--series .tile__meta")).toHaveText("2 volumes");
+    // The book, back on the shelf on its own.
+    await expect(
+      page.locator("#lib-body .tile:not(.tile--series):not(.tile--import) .tile__title")
+    ).toHaveText("Ember Saga Vol. 3");
+  });
+
   test("a volume picked in the drawer opens at its chapter's top", async ({ page }) => {
     // Its TOC links point at each chapter's heading: opening there must not
     // land on the anchor, a little way down past the chapter's top padding.
