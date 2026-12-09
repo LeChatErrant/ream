@@ -3213,9 +3213,16 @@ button.st-cal__day { cursor: pointer; -webkit-tap-highlight-color: transparent; 
 .bk-note.is-done { color: var(--ok); }
 .bk-note.is-err { color: var(--danger); }
 .bk-note__check { flex: none; margin-top: 2px; }
-.bk-change { appearance: none; padding: 0; border: 0; background: none; color: var(--text-secondary); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-.bk-change:disabled { opacity: 0.5; cursor: default; }
-.bk-note--place { margin-top: -6px; }
+/* Where the backup goes: one row above the button. */
+.bk-dest { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 12px; border: 1px solid var(--border); border-radius: 12px; }
+.bk-dest__icon { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--surface-alt); color: var(--text-muted); }
+.bk-dest__icon.is-on { background: var(--ok-soft); color: var(--ok); }
+.bk-dest__icon svg { width: 18px; height: 18px; }
+.bk-dest__text { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.bk-dest__title { font: 500 13.5px var(--font-ui); color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bk-dest__sub { font: 400 12px/1.4 var(--font-ui); color: var(--text-dim); }
+.bk-dest__btn { min-height: 32px; padding: 5px 12px; font-size: 12.5px; }
+.bk-note[hidden] { display: none; }
 /* Restore: the safety copies fold away behind one row. */
 .bk-snaps { appearance: none; width: 100%; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
 .bk-snaps:active { background: var(--row-current); }

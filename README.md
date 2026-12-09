@@ -75,12 +75,16 @@ Everything runs locally in the browser — no book ever leaves your device.
     reminds you too, saying why — a choice of **Everything** (books, covers
     and all your reading in one `.zip`; the books inside are ordinary
     `.epub` / `.pdf` files) or **Reading only** (progress, stats, series,
-    settings, proofreading — small enough to do often), each with when it
-    was last made, and one **Back up now** button (a progress bar while the
-    file is made). Saving goes through the browser's *Save as* picker where
+    settings, proofreading — no books), each with when it was last made and
+    its real size (before any, what it should come to), then a row saying
+    **where it goes** — the file picked last time ("Ream backup.zip · the
+    file you picked · replaced each time", with *Save elsewhere*; the
+    browser tells Ream a file's name, not its folder), the connected cloud,
+    or what to pick — and one **Back up now** button (a progress bar while
+    the file is made; under it, one line on what just happened). Saving goes through the browser's *Save as* picker where
     there is one (Chrome on a computer or Android — pick Google Drive); the
     file picked is remembered per kind, and the next backup is written over
-    it without asking (*Save somewhere else* to pick again; the picker comes
+    it without asking (*Save elsewhere* to pick again; the picker comes
     back by itself if the browser won't let Ream write there any more), the
     share sheet on iPhone / iPad (the button becomes *Save backup*; *Save to
     Files* → iCloud Drive), a download otherwise. **Cloud** (only in a build
@@ -104,7 +108,9 @@ Everything runs locally in the browser — no book ever leaves your device.
     proofreading — what you leave out stays as it is here, and a book left
     out brings back none of its reading. A reading-data backup finds its
     books here by id, file or title + author and says which can't come back
-    (`src/restore.js`). **Safety copies** are folded away behind one row: a
+    (`src/restore.js`). **Safety copies** (kept gzipped — the reading data is mostly text, so
+    about a tenth of its size; older ones are repacked in the background)
+    are folded away behind one row: a
     copy of every record but the book files, taken on the device at the
     first launch of each new version (before its code reads the library) and
     before every restore — *Go back* undoes a bad update or a wrong restore

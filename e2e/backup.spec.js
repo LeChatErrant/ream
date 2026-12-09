@@ -232,7 +232,7 @@ test.describe("backup", () => {
     await openApp(page);
     await importBook(page, "basic.epub", "The Lamplighter");
     await openStorage(page);
-    await expect(page.locator("[data-key='backup:note']")).toContainText("Save to Files");
+    await expect(page.locator("[data-key='backup:where']")).toContainText("Save to Files");
     await page.locator("[data-key='backup:start']").click();
     await expect(page.locator("[data-key='backup:note']")).toContainText("Ready");
     await page.locator("[data-key='backup:save']").click();
@@ -270,9 +270,9 @@ test.describe("backup", () => {
     await expect(page.locator("[data-key='backup:place']")).toHaveCount(0);
     await page.locator("[data-key='backup:start']").click();
     await expect(page.locator("[data-key='backup:note']")).toContainText("Saved as “picked-1.zip”");
-    await expect(page.locator("[data-key='backup:note']")).toContainText(
-      "Next time it goes there without asking"
-    );
+    // From now on the row above the button names that file, replaced each time.
+    await expect(page.locator("[data-key='backup:place']")).toHaveText("picked-1.zip");
+    await expect(page.locator("[data-key='backup:where']")).toContainText("replaced each time");
     expect(await page.evaluate(() => window.__asked)).toEqual(["Ream reading data.zip"]);
     const first = await sizeOf("picked-1.zip");
     expect(first).toBeGreaterThan(100);
@@ -300,13 +300,13 @@ test.describe("backup", () => {
     await page.evaluate(() => (window.__asked = []));
     await page.locator("[data-key='backup:start']").click(); // over picked-1, no picker
     await expect(page.locator("[data-key='backup:note']")).toContainText("Saved over “picked-1.zip”");
-    // Where the next one goes stays in view under the note.
-    await expect(page.locator("[data-key='backup:place']")).toContainText("Goes over “picked-1.zip”");
+    // Where the next one goes stays in view, above the button.
+    await expect(page.locator("[data-key='backup:place']")).toHaveText("picked-1.zip");
     await page.evaluate(() => (window.__asked = []));
     await page.locator("[data-key='backup:change']").click();
     await expect(page.locator("[data-key='backup:note']")).toContainText("Saved as “picked-3.zip”");
     expect(await page.evaluate(() => window.__asked)).toEqual(["picked-1.zip"]);
-    await expect(page.locator("[data-key='backup:place']")).toContainText("Goes over “picked-3.zip”");
+    await expect(page.locator("[data-key='backup:place']")).toHaveText("picked-3.zip");
   });
 
   test("a remembered file that is gone is forgotten, and the next tap asks again", async ({ page }) => {
@@ -383,8 +383,85 @@ test.describe("backup", () => {
     await showSnapshots(page);
     await expect(page.locator("[data-snapshot='restore']")).toHaveCount(1);
     await expect(page.locator("[data-part='snapshots']")).toContainText("2 copies");
+    // Kept gzipped: a Blob of their records, nothing else.
+    const stored = await snapshotShapes(page);
+    expect(stored).toHaveLength(2);
+    for (const r of stored) expect(r).toEqual({ packed: true, data: false });
+  });
+
+  test("a safety copy kept the old way (not packed) is packed in the background, and still goes back", async ({
+    page,
+  }) => {
+    await openApp(page);
+    await importBook(page, "basic.epub", "The Lamplighter");
+    // A copy as older Ream kept it: the records themselves, one setting changed.
+    await page.evaluate(
+      () =>
+        new Promise((resolve, reject) => {
+          const r = indexedDB.open("ream-safety", 1);
+          r.onerror = () => reject(r.error);
+          r.onsuccess = () => {
+            const t = r.result.transaction(["snapshots", "meta"], "readwrite");
+            t.objectStore("snapshots").put({
+              id: 1,
+              at: Date.now() - 60000,
+              reason: "update",
+              version: "0.0.1",
+              fromVersion: null,
+              summary: { books: 0, progress: 0 },
+              data: {
+                books: [],
+                series: [],
+                progress: [],
+                stats: [],
+                kv: [["ui", { readerPrefs: { theme: "sepia" } }]],
+              },
+              local: [],
+            });
+            t.objectStore("meta").put("0.0.1", "lastVersion"); // the next launch takes a new copy
+            t.oncomplete = () => (r.result.close(), resolve());
+          };
+        })
+    );
+    await page.reload();
+    await expect(tile(page, "The Lamplighter")).toBeVisible();
+    await expect
+      .poll(() => snapshotShapes(page))
+      .toEqual([
+        { packed: true, data: false },
+        { packed: true, data: false },
+      ]);
+
+    await page.locator("#lib-settings").click();
+    await page.getByRole("tab", { name: "Storage" }).click();
+    await showSnapshots(page);
+    await page.locator("[data-key='snapshot:1:restore']").click();
+    await page.locator("#confirm-ok").click();
+    await expect(page.locator("#confirm-title")).toHaveText("Restored");
+    await Promise.all([page.waitForEvent("load"), page.locator("#confirm-ok").click()]);
+    await page.locator("#lib-settings").click();
+    await page.getByRole("tab", { name: "Books" }).click();
+    await expect(page.locator(".set-theme[aria-label='Sepia']")).toHaveAttribute("aria-checked", "true");
   });
 });
+
+// How the safety copies are stored, oldest first: { packed, data }.
+function snapshotShapes(page) {
+  return page.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const r = indexedDB.open("ream-safety", 1);
+        r.onerror = () => reject(r.error);
+        r.onsuccess = () => {
+          const q = r.result.transaction("snapshots").objectStore("snapshots").getAll();
+          q.onsuccess = () => {
+            r.result.close();
+            resolve(q.result.map((x) => ({ packed: x.packed instanceof Blob, data: "data" in x })));
+          };
+        };
+      })
+  );
+}
 
 test.describe("restore", () => {
   async function fullBackupOf(page, testInfo, ...books) {

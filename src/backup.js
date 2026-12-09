@@ -25,7 +25,7 @@ import { books, progressMap } from "./state.js";
 import { flushStats } from "./stats.js";
 import { zip, unzip } from "./lib/zip.js";
 import {
-  MANIFEST, KIND, buildBackup, checkManifest, filePaths, decode, planRestore, reconcileSeries, backupFileName,
+  MANIFEST, KIND, buildBackup, checkManifest, filePaths, encode, decode, planRestore, reconcileSeries, backupFileName,
   isTransientLocal, isReamLocal, isDeviceKv, snapshotsToKeep, withoutFiles,
   doneChapters, backupStatus, chooseFrom,
 } from "./lib/backup.js";
@@ -132,14 +132,21 @@ export function saveMethod() {
   if (isIOS() && typeof navigator.share === "function") return "share";
   return "download";
 }
-/** Where the backup ends up, and what to do so it is safe off this device. */
-export function saveAdvice() {
-  const m = saveMethod();
-  if (isIOS()) return "Choose “Save to Files”, then iCloud Drive, so it’s safe even if you lose this device.";
-  if (m === "picker" && isPhone()) return "When asked where to save, pick Google Drive (or another cloud folder), so it’s safe even if you lose this phone.";
-  if (m === "picker") return "Save it to a cloud folder or another drive, so it’s safe even if this computer fails.";
-  if (isPhone()) return "It goes to Downloads: move it to Google Drive or a computer, so it’s safe even if you lose this phone.";
-  return "It goes to your Downloads: move it to a cloud folder or another drive.";
+/**
+ * Where a backup ends up before any was saved — and what to do so it is safe
+ * off this device: { how: "picker" | "share" | "download", title, sub }.
+ */
+export function saveWhere() {
+  const how = saveMethod();
+  const phone = isPhone() || isIOS();
+  const title = how === "download" ? "Your Downloads folder" : "You choose where it goes";
+  let sub;
+  if (isIOS()) sub = "Choose “Save to Files”, then iCloud Drive, so it’s safe even if you lose this device.";
+  else if (how === "picker" && phone) sub = "Pick Google Drive, so it’s safe even if you lose this phone.";
+  else if (how === "picker") sub = "Pick a cloud folder or another drive, so it’s safe even if this computer fails.";
+  else if (phone) sub = "Move it to Google Drive or a computer afterwards, so it’s safe even if you lose this phone.";
+  else sub = "Move it to a cloud folder or another drive afterwards.";
+  return { how, title, sub };
 }
 
 // ---- The place a backup was saved last (picker devices) ----------------------
@@ -387,6 +394,29 @@ async function noteRestored(manifest, file, out) {
 }
 
 // ---- Safety copies ------------------------------------------------------------
+// Each copy's records are kept gzipped (`packed`: a Blob of their JSON) — the
+// reading data is mostly text (proofreading above all) and shrinks about
+// tenfold. Copies made before that (`data` / `local` as they were) are
+// repacked in the background, and still restore as they are meanwhile.
+const canPack = () => typeof CompressionStream === "function" && typeof DecompressionStream === "function";
+async function pack(value) {
+  const json = JSON.stringify(encode(value, () => "")); // no files in a safety copy
+  return new Response(new Blob([json]).stream().pipeThrough(new CompressionStream("gzip"))).blob();
+}
+async function unpack(blob) {
+  const text = await new Response(blob.stream().pipeThrough(new DecompressionStream("gzip"))).text();
+  return decode(JSON.parse(text), new Map());
+}
+async function repackOld() {
+  if (!canPack()) return;
+  const old = (await listSnapshots()).filter((r) => !r.packed && r.data);
+  for (const r of old) {
+    const { data, local, ...rest } = r;
+    const packed = await pack({ data, local });
+    await safety("snapshots", "readwrite", (os) => os.put({ ...rest, packed }));
+  }
+}
+
 async function saveSnapshot(reason, here, { fromVersion = null } = {}) {
   const { db, local } = here;
   if (!db.books.length && !db.progress.length && !db.stats.length) return null;
@@ -398,21 +428,23 @@ async function saveSnapshot(reason, here, { fromVersion = null } = {}) {
     version: VERSION,
     fromVersion,
     summary: { books: db.books.length, progress: db.progress.length },
-    data: {
-      books: db.books.map((b) => withoutFiles({ ...b, fileBlob: undefined, coverBlob: undefined })),
-      series: db.series,
-      progress: db.progress,
-      stats: db.stats,
-      kv: db.kv.filter(([k]) => !isDeviceKv(k)).map(([k, v]) => [k, withoutFiles(v)]),
-    },
-    local,
   };
+  const data = {
+    books: db.books.map((b) => withoutFiles({ ...b, fileBlob: undefined, coverBlob: undefined })),
+    series: db.series,
+    progress: db.progress,
+    stats: db.stats,
+    kv: db.kv.filter(([k]) => !isDeviceKv(k)).map(([k, v]) => [k, withoutFiles(v)]),
+  };
+  if (canPack()) rec.packed = await pack({ data, local });
+  else Object.assign(rec, { data, local });
   await safety("snapshots", "readwrite", (os) => os.put(rec));
   // Prune.
   const all = await listSnapshots();
   const keep = new Set(snapshotsToKeep(all));
   const drop = all.filter((s) => !keep.has(s.id)).map((s) => s.id);
   if (drop.length) await safety("snapshots", "readwrite", (os) => drop.forEach((id) => os.delete(id)));
+  repackOld().catch((e) => console.warn("Safety copies:", e)); // not waited for: a launch needn't
   return rec;
 }
 
@@ -441,7 +473,8 @@ export async function listSnapshots() {
 export async function restoreSnapshot(id) {
   const rec = await safety("snapshots", "readonly", (os) => os.get(id));
   if (!rec) throw new Error("This safety copy is gone.");
-  return apply(rec.data, rec.local, "restore");
+  const { data, local } = rec.packed ? await unpack(rec.packed) : rec;
+  return apply(data, local, "restore");
 }
 
 /** Every safety copy's records, for the Storage measurement. */

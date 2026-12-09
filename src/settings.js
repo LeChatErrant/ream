@@ -46,7 +46,7 @@ import { measureStorage } from "./storage.js";
 import { largestBooks, partShares } from "./lib/storage.js";
 import { formatBytes } from "./lib/format.js";
 import {
-  KIND, saveMethod, saveAdvice, pickSaveTarget, makeBackup, deliverBackup, loadPlaces, rememberedPlace, isRememberedPlace, recordBackup,
+  KIND, saveMethod, saveWhere, pickSaveTarget, makeBackup, deliverBackup, loadPlaces, rememberedPlace, isRememberedPlace, recordBackup,
   listSnapshots, restoreSnapshot, loadLastBackup, lastBackup, backupState, onBackupChange,
 } from "./backup.js";
 import { agoLabel } from "./lib/backup.js";
@@ -834,8 +834,9 @@ function statusLine(st, latest) {
   if (st.reason === "reading") return `${st.chapters} chapters read since then.`;
   if (st.reason === "time") return "Back up again to keep your latest reading safe.";
   if (!latest) return "Nothing to back up yet.";
-  const what = `${latest.kind === KIND.full ? "Everything" : "Reading only"}${latest.bytes ? ` · ${formatBytes(latest.bytes)}` : ""}`;
-  return st.chapters ? `${what} · ${st.chapters} ${st.chapters === 1 ? "chapter" : "chapters"} read since` : what;
+  // The size is on the kind's own tile, below.
+  const what = latest.kind === KIND.full ? "Everything" : "Reading only";
+  return st.chapters ? `${what} · ${st.chapters} ${st.chapters === 1 ? "chapter" : "chapters"} read since` : `${what} · nothing new since`;
 }
 // Making a backup file (everything, or the reading data alone), restoring one,
 // and the safety copies kept on the device — src/backup.js does the work.
@@ -846,7 +847,7 @@ const bk = { busy: null, ready: null, note: null, error: false, snapshots: undef
 
 async function refreshSnapshots() {
   try {
-    bk.snapshots = (await listSnapshots()).map(({ data: _d, local: _l, ...meta }) => meta);
+    bk.snapshots = (await listSnapshots()).map(({ data: _d, local: _l, packed: _p, ...meta }) => meta);
   } catch (err) {
     console.warn("Safety copies:", err);
     bk.snapshots = [];
@@ -927,7 +928,7 @@ async function startCloudBackup(kind, cloud) {
     paintBusy();
     await uploadToCloud(file, kind, { onProgress: step(40, 60) });
     await recordBackup(kind, file.size);
-    setNote(`Sent to ${cloud.where} (${formatBytes(file.size)}).`);
+    setNote(`Sent to ${cloud.where} · ${formatBytes(file.size)}`);
   } catch (err) {
     console.warn("Cloud backup:", err);
     setNote(`The backup didn’t reach ${cloud.label}: ${err?.message || err}`, true);
@@ -950,10 +951,10 @@ async function shareReady() {
 }
 function delivered(via, file, handle) {
   const size = formatBytes(file.size) || "";
-  if (via === "file" && isRememberedPlace(handle)) setNote(`Saved over “${handle.name}”, where it went last time (${size}).`);
-  else if (via === "file") setNote(`Saved as “${handle?.name || file.name}” (${size}). Next time it goes there without asking.`);
-  else if (via === "share") setNote(`Backup handed over (${size}). Check it reached a safe place.`);
-  else if (via === "download") setNote(`Downloaded “${file.name}” (${size}).`);
+  if (via === "file" && isRememberedPlace(handle)) setNote(`Saved over “${handle.name}” · ${size}`);
+  else if (via === "file") setNote(`Saved as “${handle?.name || file.name}” · ${size}`);
+  else if (via === "share") setNote(`Backup handed over · ${size}. Check it reached a safe place.`);
+  else if (via === "download") setNote(`Downloaded “${file.name}” · ${size}`);
 }
 
 async function restored({ books: n, skipped }) {
@@ -1008,9 +1009,16 @@ function backupSection() {
   const { full: lastFull, data: lastData } = lastBackup();
   const st = backupState();
   const { at, due } = st;
-  const libBytes = (store.usage?.groups?.find((g) => g.key === "library")?.items || [])
-    .filter((i) => i.key !== "details")
-    .reduce((n, i) => n + i.bytes, 0);
+  // What each kind would weigh: Everything is the whole library plus the
+  // reading data (the safety copies stay out); Reading only, that data and the
+  // books' details. Stored uncompressed, so close to the file's real size.
+  const items = (key) => store.usage?.groups?.find((g) => g.key === key)?.items || [];
+  const sum = (list) => list.reduce((n, i) => n + i.bytes, 0);
+  const readingBytes = sum(items("reading").filter((i) => i.key !== "snapshots"));
+  const estimate = {
+    [KIND.full]: store.usage ? sum(items("library")) + readingBytes : 0,
+    [KIND.data]: store.usage ? sum(items("library").filter((i) => i.key === "details")) + readingBytes : 0,
+  };
   const busy = bk.busy;
   const latest = [lastFull && { ...lastFull, kind: KIND.full }, lastData && { ...lastData, kind: KIND.data }]
     .filter(Boolean)
@@ -1034,7 +1042,16 @@ function backupSection() {
       h("span", { class: "bk-kind__radio", "aria-hidden": "true" }),
       h("span", { class: "bk-kind__title" }, title),
       h("span", { class: "bk-kind__desc" }, desc),
-      h("span", { class: "bk-kind__meta", "data-key": `backup:${kind}-last` }, lastOf ? `Last: ${agoLabel(lastOf.at)}` : " ")
+      // The last one's real size; before any, what it should come to.
+      h(
+        "span",
+        { class: "bk-kind__meta", "data-key": `backup:${kind}-last` },
+        lastOf
+          ? `Last: ${agoLabel(lastOf.at)}${lastOf.bytes ? ` · ${formatBytes(lastOf.bytes)}` : ""}`
+          : estimate[kind]
+            ? `About ${formatBytes(estimate[kind])}`
+            : " "
+      )
     );
 
   const action = busy && busy.kind !== "restore"
@@ -1061,55 +1078,75 @@ function backupSection() {
       h(
         "div",
         { class: "bk-kinds", role: "radiogroup", "aria-label": "What to back up" },
-        kindOpt(KIND.full, "Everything", `Books, covers and reading${libBytes ? ` · about ${formatBytes(libBytes)}` : ""}`, lastFull),
-        kindOpt(KIND.data, "Reading only", "Progress, stats, settings · small", lastData)
+        kindOpt(KIND.full, "Everything", "Books, covers and all your reading", lastFull),
+        kindOpt(KIND.data, "Reading only", "Progress, stats, settings — no books", lastData)
       ),
+      destRow(),
       action,
+      // What just happened (and nothing when nothing did).
       h(
         "p",
-        { class: "bk-note" + (bk.error ? " is-err" : done ? " is-done" : ""), role: "status", "data-key": "backup:note" },
-        done ? h("span", { class: "bk-note__check", "aria-hidden": "true", html: CHECK }) : null,
-        bk.ready ? "Ready — tap Save to choose where it goes." : bk.note || placeLine()
-      ),
-      // After a backup the note says how it went; where the next one goes stays in view.
-      bk.note && !bk.ready && !busy && hasPlace() ? h("p", { class: "bk-note bk-note--place" }, placeLine({ after: !bk.error })) : null
+        { class: "bk-note" + (bk.error ? " is-err" : done ? " is-done" : ""), role: "status", "data-key": "backup:note", hidden: !(bk.ready || bk.note) },
+        done && !bk.ready ? h("span", { class: "bk-note__check", "aria-hidden": "true", html: CHECK }) : null,
+        bk.ready ? "Ready — tap Save to choose where it goes." : bk.note || ""
+      )
     )
   );
 }
 
-// Under the button: where the backup goes. Once a file was picked (Chrome),
-// the next one goes over it — with a way to choose another place.
-const hasPlace = () => !!(cloudConnected() || rememberedPlace(bk.kind));
-// `after`: under a note that already said where the backup went — the cloud
-// line is then just the way out to a file.
-function placeLine({ after = false } = {}) {
+// Above the button: where the backup goes, as one row — the cloud connected,
+// the file picked last time (replaced each time: the browser tells Ream its
+// name, not its folder), or, before any, what to pick. Its button saves
+// elsewhere this once (a file instead of the cloud; another file).
+const DEST_ICON = {
+  file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
+  pick: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v5"/><path d="M9.5 13.5L12 11l2.5 2.5"/>',
+  share: '<path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/>',
+  download: '<path d="M12 3v12"/><path d="M8 11l4 4 4-4"/><path d="M4 19h16"/>',
+};
+const destIcon = (key) =>
+  `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${DEST_ICON[key]}</svg>`;
+
+function destRow() {
+  const busy = !!bk.busy;
+  const row = ({ icon, on = false, title, sub, key = null, button = null }) =>
+    h(
+      "div",
+      { class: "bk-dest", "data-key": "backup:where" },
+      h("span", { class: "bk-dest__icon" + (on ? " is-on" : ""), "aria-hidden": "true", html: icon }),
+      h(
+        "div",
+        { class: "bk-dest__text" },
+        h("span", { class: "bk-dest__title", "data-key": key }, title),
+        h("span", { class: "bk-dest__sub" }, sub)
+      ),
+      button
+    );
+  const elsewhere = (key, label, onclick) =>
+    h("button", { class: "set-btn bk-dest__btn", type: "button", "data-key": key, disabled: busy, onclick }, label);
+
   const cloud = cloudConnected();
   if (cloud)
-    return h(
-      "span",
-      { "data-key": "backup:place" },
-      after ? null : `Goes to ${cloud.where}. `,
-      h(
-        "button",
-        { class: "bk-change", type: "button", "data-key": "backup:to-file", disabled: !!bk.busy, onclick: () => startBackup(bk.kind, { toFile: true }) },
-        "Save to a file instead"
-      )
-    );
+    return row({
+      icon: CLOUD_MARK[cloud.id],
+      on: true,
+      title: cloud.where,
+      sub: `A new file each time · the last ${KEEP_IN_CLOUD} kept`,
+      key: "backup:place",
+      button: elsewhere("backup:to-file", "Save a file", () => startBackup(bk.kind, { toFile: true })),
+    });
   const name = rememberedPlace(bk.kind);
-  // A cloud is on offer just below: point there rather than at a cloud folder
-  // in the picker (iPhone / iPad keep their Files advice: the share sheet).
-  if (!name && cloudServices().length && saveMethod() !== "share") return "Saves a file — or connect a cloud below, and backups go straight there.";
-  if (!name) return saveAdvice();
-  return h(
-    "span",
-    { "data-key": "backup:place" },
-    `Goes over “${name}”, where you saved last time. `,
-    h(
-      "button",
-      { class: "bk-change", type: "button", "data-key": "backup:change", disabled: !!bk.busy, onclick: () => startBackup(bk.kind, { fresh: true }) },
-      "Save somewhere else"
-    )
-  );
+  if (name)
+    return row({
+      icon: destIcon("file"),
+      title: name,
+      sub: "The file you picked · replaced each time",
+      key: "backup:place",
+      button: elsewhere("backup:change", "Save elsewhere", () => startBackup(bk.kind, { fresh: true })),
+    });
+  const w = saveWhere();
+  const more = cloudServices().length && w.how !== "share" ? " Or connect a cloud below." : "";
+  return row({ icon: destIcon(w.how === "picker" ? "pick" : w.how), title: w.title, sub: w.sub + more });
 }
 
 // ---- Cloud ------------------------------------------------------------------

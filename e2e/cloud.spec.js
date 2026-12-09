@@ -59,9 +59,7 @@ test.describe("cloud", () => {
         prompt: "consent",
       },
     ]);
-    await expect(page.locator("[data-key='backup:place']")).toContainText(
-      "Goes to Google Drive › Ream backups"
-    );
+    await expect(page.locator("[data-key='backup:place']")).toHaveText("Google Drive › Ream backups");
 
     await backUp(page);
     await expect(note(page)).toContainText("Sent to Google Drive › Ream backups");
