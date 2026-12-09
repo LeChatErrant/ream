@@ -20,6 +20,7 @@ test.describe("series", () => {
     await importBooks(page, "vol1.epub", "vol2.epub");
     // Grouping is suggested, never done silently.
     await expect(page.locator("#suggest-sheet")).toBeVisible();
+    await expect(page.locator("#suggest-title")).toHaveText("These two look like one book");
     await expect(page.locator("#suggest-body")).toContainText("Ember Saga");
     await page.locator("#suggest-group").click();
     await expect(tiles(page)).toHaveCount(1);
@@ -110,6 +111,17 @@ test.describe("series", () => {
     await chapter(page).locator("p").first().waitFor();
     await page.waitForTimeout(500); // let any jump to the heading happen
     expect(await scrollTop()).toBe(0);
+  });
+
+  // The title counts the books: "These two" over eleven volumes read wrong.
+  test("three look-alike volumes are offered as a series of three", async ({ page }) => {
+    await openApp(page);
+    await importBooks(page, "vol1.epub", "vol2.epub", "vol3-labelled.epub");
+    await expect(page.locator("#suggest-sheet")).toBeVisible();
+    await expect(page.locator("#suggest-title")).toHaveText("These 3 books look like one series");
+    await expect(page.locator("#suggest-body")).toContainText("3 books share the same title and author");
+    await page.locator("#suggest-group").click();
+    await expect(tile(page, "Ember Saga").locator(".tile__meta")).toHaveText("3 volumes");
   });
 
   test("a new volume whose author field has a label still joins its series", async ({ page }) => {

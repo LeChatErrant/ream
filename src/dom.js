@@ -122,6 +122,7 @@ export function collectRefs() {
     selectDelete: "select-delete",
     suggestSheet: "suggest-sheet",
     suggestScrim: "suggest-scrim",
+    suggestTitle: "suggest-title",
     suggestBody: "suggest-body",
     suggestGroup: "suggest-group",
     suggestKeep: "suggest-keep",

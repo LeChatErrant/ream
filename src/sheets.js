@@ -82,6 +82,7 @@ function placePopover(card, anchor, at) {
 
 export function showSuggestSheet(name, count) {
   return new Promise((resolve) => {
+    el.suggestTitle.textContent = count > 2 ? `These ${count} books look like one series` : "These two look like one book";
     el.suggestBody.textContent =
       count > 2
         ? `${count} books share the same title and author. Group them as “${name}”?`
