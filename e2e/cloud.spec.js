@@ -13,12 +13,11 @@ async function openStorage(page) {
 const note = (page) => page.locator("[data-key='backup:note']");
 const backUp = (page) => page.locator("[data-key='backup:start']").click();
 
-// From Settings › Storage: Restore › From <cloud>, the newest backup, restored.
-async function restoreFromCloud(page) {
-  await page.locator("[data-key='backup:cloud-restore']").click();
-  const items = page.locator("#action-card .action-item:not(.action-item--cancel)");
-  await expect(items.first()).toBeVisible();
-  await items.first().click();
+const backups = (page) => page.locator("#action-card .action-item:not(.action-item--cancel)");
+// The list of cloud backups is up: pick the newest and restore it.
+async function restoreNewest(page) {
+  await expect(backups(page).first()).toBeVisible();
+  await backups(page).first().click();
   await expect(page.locator("#restore-title")).toHaveText("Restore this backup?");
   await page.locator("#restore-ok").click();
   await expect(page.locator("#restore-title")).toHaveText("Restored");
@@ -48,7 +47,11 @@ test.describe("cloud", () => {
     await openStorage(page);
 
     await page.locator("[data-key='cloud:connect:gdrive']").click();
-    await expect(page.locator("[data-key='cloud:gdrive']")).toContainText("Google Drive · reader@gmail.com");
+    const row = page.locator("[data-key='cloud:gdrive']");
+    await expect(row).toContainText("Connected");
+    await expect(row).toContainText("reader@gmail.com");
+    // Said once, in the Cloud card: the Backup card's note stays quiet.
+    await expect(note(page)).not.toContainText("Connected");
     expect(await page.evaluate(() => window.__gisCalls)).toEqual([
       {
         scope: "https://www.googleapis.com/auth/drive.file",
@@ -72,15 +75,23 @@ test.describe("cloud", () => {
     // The access had run out: Google's window came back for a moment, without asking again.
     expect((await page.evaluate(() => window.__gisCalls)).map((c) => c.prompt)).toEqual(["consent", ""]);
 
-    // A new phone: connect the same Drive, then restore the backup from it.
+    // The list of backups there says what each one is, and when.
+    await page.locator("[data-key='backup:cloud-restore']").click();
+    await expect(backups(page)).toHaveCount(1);
+    await expect(backups(page).first()).toContainText("Everything");
+    await expect(backups(page).first()).toContainText("Today");
+    await page.locator("#action-card .action-item--cancel").click();
+
+    // A new phone: from the empty Library, "Restore from a backup" › Google
+    // Drive connects it and lists what is there.
     const ctx = await browser.newContext(test.info().project.use);
     await fakeDrive(ctx, drive);
     const other = await ctx.newPage();
     await openApp(other);
-    await openStorage(other);
-    await other.locator("[data-key='cloud:connect:gdrive']").click();
-    await expect(other.locator("[data-key='backup:cloud-restore']")).toBeVisible();
-    await restoreFromCloud(other);
+    await other.locator("[data-key='empty:restore']").click();
+    await other.locator("#action-card .action-item", { hasText: "Google Drive" }).click();
+    await expect(other.locator("#app")).toHaveAttribute("data-route", "settings");
+    await restoreNewest(other);
     await expect(tile(other, "The Lamplighter")).toBeVisible();
     await ctx.close();
   });
@@ -91,8 +102,33 @@ test.describe("cloud", () => {
     await openApp(page);
     await openStorage(page);
     await page.locator("[data-key='cloud:connect:gdrive']").click();
-    await expect(note(page)).toContainText("Google’s sign-in was closed");
+    // Said in the Cloud card, by the button that was tapped.
+    await expect(page.locator("[data-key='cloud:note']")).toContainText("Google’s sign-in was closed");
     await expect(page.locator("[data-key='cloud:connect:gdrive']")).toBeVisible();
+  });
+
+  test("Dropbox from the empty Library: sign in on dropbox.com, come back to the backups there", async ({
+    page,
+    context,
+  }) => {
+    const box = makeDropbox();
+    await fakeDropbox(context, box);
+    // A backup is already there, sent from another phone.
+    box.files.set("/Ream backup 2026-12-01 21.04.zip", {
+      name: "Ream backup 2026-12-01 21.04.zip",
+      body: Buffer.from("not opened in this test"),
+      at: "2026-12-01T21:04:00Z",
+    });
+    await openApp(page);
+    await page.locator("[data-key='empty:restore']").click();
+    await Promise.all([
+      page.waitForEvent("load"),
+      page.locator("#action-card .action-item", { hasText: "Dropbox" }).click(),
+    ]);
+    await expect(page.locator("[data-key='cloud:dropbox']")).toContainText("Connected");
+    await expect(page.locator("#action-card .action-title")).toHaveText("Restore from Dropbox");
+    await expect(backups(page)).toHaveCount(1);
+    await expect(backups(page).first()).toContainText("Everything");
   });
 
   test("Dropbox: sign in on dropbox.com and come back connected; backups go there, a lapsed access is renewed", async ({
@@ -110,8 +146,8 @@ test.describe("cloud", () => {
       page.locator("[data-key='cloud:connect:dropbox']").click(),
     ]);
     // Back in Ream, on Storage, connected — and the address is clean again.
-    await expect(page.locator("[data-key='cloud:dropbox']")).toContainText("Dropbox · reader@example.com");
-    await expect(note(page)).toContainText("Connected to Dropbox as reader@example.com");
+    await expect(page.locator("[data-key='cloud:dropbox']")).toContainText("Connected");
+    await expect(page.locator("[data-key='cloud:dropbox']")).toContainText("reader@example.com");
     expect(new URL(page.url()).search).toBe("");
     expect(box.authorize).toMatchObject({
       client_id: "test-dropbox-key",
@@ -139,7 +175,9 @@ test.describe("cloud", () => {
 
     // Restore lists what is there.
     await page.locator("[data-key='backup:cloud-restore']").click();
-    await expect(page.locator("#action-card .action-item:not(.action-item--cancel)")).toHaveCount(2);
+    await expect(backups(page)).toHaveCount(2);
+    await expect(backups(page).nth(0)).toContainText("Everything");
+    await expect(backups(page).nth(1)).toContainText("Reading only");
     await page.locator("#action-card .action-item--cancel").click();
 
     // "Save to a file instead" still makes a file, this once.

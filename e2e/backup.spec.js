@@ -408,6 +408,8 @@ test.describe("restore", () => {
     const { ctx, page: other } = await freshDevice(browser);
     const chooser = other.waitForEvent("filechooser");
     await other.locator("[data-key='empty:restore']").click();
+    // This build knows the cloud services too: a file is one of the choices.
+    await other.locator("#action-card .action-item", { hasText: "A backup file" }).click();
     await (await chooser).setFiles(path);
     await expect(other.locator("#restore-title")).toHaveText("Restore this backup?");
     await expect(sheet(other, "books")).toContainText("2 of 2");

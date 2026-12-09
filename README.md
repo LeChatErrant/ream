@@ -85,14 +85,20 @@ Everything runs locally in the browser — no book ever leaves your device.
     share sheet on iPhone / iPad (the button becomes *Save backup*; *Save to
     Files* → iCloud Drive), a download otherwise. **Cloud** (only in a build
     given the services' public client ids, `VITE_GOOGLE_CLIENT_ID` /
-    `VITE_DROPBOX_APP_KEY`): connect Google Drive (Google's sign-in window,
-    `drive.file` access: Ream sees only its own *Ream backups* folder) or
-    Dropbox (sign in on dropbox.com and come back; an app folder, renewed
-    without asking), and *Back up now* sends a new dated file there — the
-    last 10 of each kind are kept; *Save to a file instead* still makes a
-    file (`src/cloud.js`, `src/lib/cloud.js`). Then **Restore**: *From a
-    backup file*, *From Google Drive / Dropbox* when connected — also from the empty Library ("New phone? Restore from a
-    backup"), or by importing a backup `.zip` like a book. The restore sheet
+    `VITE_DROPBOX_APP_KEY`): its own card, a row per service with its mark —
+    connect Google Drive (Google's sign-in window, `drive.file` access: Ream
+    sees only its own *Ream backups* folder) or Dropbox (sign in on
+    dropbox.com and come back; an app folder, renewed without asking); the
+    row then turns green, says *Connected* and whose account, and *Back up
+    now* sends a new dated file there — the last 10 of each kind are kept;
+    *Save to a file instead* still makes a file. A failed sign-in is said in
+    that card, and the button reads *Connecting…* meanwhile
+    (`src/cloud.js`, `src/lib/cloud.js`). Then **Restore**: *From a
+    backup file*, *From Google Drive / Dropbox* when connected (a list of
+    what is there: *Everything* or *Reading only*, when, and how big) — also
+    from the empty Library ("New phone? Restore from a backup": a file, or
+    Google Drive / Dropbox, connected on the spot), or by importing a backup
+    `.zip` like a book. The restore sheet
     says what the file holds and lets you leave parts out: books (one by
     one, under *Choose*), reading progress, reading stats, settings,
     proofreading — what you leave out stays as it is here, and a book left

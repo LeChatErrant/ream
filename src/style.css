@@ -3260,6 +3260,33 @@ button.st-cal__day { cursor: pointer; -webkit-tap-highlight-color: transparent; 
 .rs-foot { margin: 0 2px 18px; font: 400 12px/1.45 var(--font-ui); color: var(--text-dim); }
 #restore-card .bk-progress { margin: 6px 0 14px; }
 #restore-card .pill-btn:disabled { opacity: 0.45; cursor: default; }
+/* Cloud: a row per service, each with its mark in a tile (green once
+   connected); a footnote says what connecting does. */
+.cl-row { justify-content: flex-start; }
+.cl-row .set-row__head { flex: 1; }
+.cl-row .set-btn { margin-left: auto; }
+.cl-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--surface-alt);
+  color: var(--text-muted);
+}
+.cl-mark.is-on { background: var(--ok-soft); color: var(--ok); }
+.cl-tag { background: var(--ok-soft); color: var(--ok); }
+.cl-account { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-note { margin: 0; padding: 0 14px 10px 64px; }
+.cl-about { margin: 0; padding: 10px 14px 12px; border-top: 1px solid var(--border); font: 400 11.5px/1.45 var(--font-ui); color: var(--text-dimmest); }
+.cl-row.is-fresh { animation: cl-fresh 1.6s ease-out; }
+@keyframes cl-fresh { from { background: var(--ok-soft); } }
+@media (prefers-reduced-motion: reduce) { .cl-row.is-fresh { animation: none; } }
+.set-btn[aria-busy="true"] { opacity: 0.7; }
+/* A two-line choice in an action sheet (a cloud backup: its kind, then when and how big). */
+.action-item__main { display: block; }
+.action-item__sub { display: block; margin-top: 3px; font: 400 12.5px var(--font-ui); color: var(--text-dim); font-variant-numeric: tabular-nums; }
 .bk-snaps__about { margin: 0; padding: 10px 14px 12px 31px; border-top: 1px solid var(--border); font: 400 11.5px/1.45 var(--font-ui); color: var(--text-dimmest); }
 @media (hover: hover) {
   .bk-kind:not(:disabled):not(.is-on):hover { border-color: var(--border-2f); }

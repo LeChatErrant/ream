@@ -20,6 +20,8 @@ import { weekStrip } from "./statsview.js";
 import { statsOn } from "./lib/features.js";
 import { pickFiles, openDevSeedMenu, groupIntoSeries } from "./import.js";
 import { chooseBackupFile } from "./restore.js";
+import { cloudServices, preloadGoogle } from "./cloud.js";
+import { restoreFromCloud } from "./settings.js";
 import { showNameSheet, showConfirmSheet, showActionSheet } from "./sheets.js";
 
 let libFilter = "";
@@ -290,8 +292,24 @@ function emptyState() {
       "p",
       { class: "empty__restore" },
       "New phone? ",
-      h("button", { class: "empty__restore-btn", type: "button", "data-key": "empty:restore", onclick: chooseBackupFile }, "Restore from a backup")
+      h("button", { class: "empty__restore-btn", type: "button", "data-key": "empty:restore", onclick: (e) => restoreMenu(e.currentTarget) }, "Restore from a backup")
     )
+  );
+}
+
+// "Restore from a backup": a file — or, in a build that knows a cloud
+// service, a choice of a file or the cloud the backups were sent to. Each
+// runs inside the tap: the file picker and Google's sign-in window need it.
+function restoreMenu(btn) {
+  const services = cloudServices();
+  if (!services.length) return chooseBackupFile();
+  if (services.some((c) => c.id === "gdrive") && navigator.onLine !== false) preloadGoogle().catch(() => {});
+  showActionSheet(
+    [
+      { label: "A backup file", now: true, onClick: chooseBackupFile },
+      ...services.map((c) => ({ label: c.label, now: true, onClick: () => restoreFromCloud(c.id) })),
+    ],
+    { title: "Restore from", anchor: btn }
   );
 }
 

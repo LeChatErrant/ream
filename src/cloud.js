@@ -105,9 +105,10 @@ async function googleToken({ prompt = "", hint = "" } = {}) {
 /**
  * Connect a service — call inside the tap. Google: its sign-in window, and
  * done here. Dropbox: Ream leaves for dropbox.com (the promise never
- * settles); finishCloudSignIn completes it when Ream opens again.
+ * settles); finishCloudSignIn completes it when Ream opens again, handing
+ * back `then` (what to go on to: "restore").
  */
-export async function connectCloud(id) {
+export async function connectCloud(id, { then = null } = {}) {
   if (id === "gdrive") {
     const r = await googleToken({ prompt: "consent" });
     const access = r.access_token;
@@ -126,7 +127,7 @@ export async function connectCloud(id) {
   if (id === "dropbox") {
     const { verifier, challenge } = await pkcePair();
     const nonce = crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2);
-    await metaSet(PENDING_KEY, { service: "dropbox", verifier, nonce, at: Date.now() });
+    await metaSet(PENDING_KEY, { service: "dropbox", verifier, nonce, then, at: Date.now() });
     location.assign(dropboxAuthUrl({ appKey: DROPBOX_APP_KEY, redirect: redirectUri(), challenge, state: nonce }));
     return new Promise(() => {});
   }
@@ -135,7 +136,7 @@ export async function connectCloud(id) {
 
 /**
  * At launch: finish a Dropbox sign-in that came back here (?code=…&state=…).
- * Resolves to { service, ok, message } when one was finishing, else null.
+ * Resolves to { service, ok, message, then } when one was finishing, else null.
  * Never throws; the address is cleaned up either way.
  */
 export async function finishCloudSignIn() {
@@ -151,7 +152,8 @@ export async function finishCloudSignIn() {
   if (!pending || pending.nonce !== p.get("state")) return null; // not ours
   clean();
   await metaDelete(PENDING_KEY).catch(() => {});
-  if (p.has("error")) return { service: "dropbox", ok: false, message: "Dropbox wasn’t connected." };
+  const then = pending.then || null;
+  if (p.has("error")) return { service: "dropbox", ok: false, message: "Dropbox wasn’t connected.", then };
   try {
     const t = await dropboxToken({
       grant_type: "authorization_code",
@@ -171,10 +173,10 @@ export async function finishCloudSignIn() {
       /* the name is only for the screen */
     }
     await save({ service: "dropbox", account, access: t.access_token, expires: Date.now() + (Number(t.expires_in) || 14400) * 1000, refresh: t.refresh_token });
-    return { service: "dropbox", ok: true, message: `Connected to Dropbox${account ? ` as ${account}` : ""}.` };
+    return { service: "dropbox", ok: true, message: `Connected to Dropbox${account ? ` as ${account}` : ""}.`, then };
   } catch (e) {
     console.warn("Dropbox sign-in:", e);
-    return { service: "dropbox", ok: false, message: e?.message || "Dropbox wasn’t connected." };
+    return { service: "dropbox", ok: false, message: e?.message || "Dropbox wasn’t connected.", then };
   }
 }
 

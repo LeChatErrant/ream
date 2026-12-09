@@ -31,7 +31,7 @@
 // =========================================================================
 import { el, h } from "./dom.js";
 import { ui, saveUi, books } from "./state.js";
-import { go } from "./router.js";
+import { go, overlayOpen } from "./router.js";
 import {
   READER_SETTINGS, THEMES, FONTS, SIZES, SPACINGS, PALETTES, AWAKE, DEFAULT_AWAKE, PDF_GAPS, textSelectOn,
   normalizePrefs, normalizeAwake, normalizePdfView, isDefault, isDefaultPdfView, stepSize, prefsCss, themeCss,
@@ -55,6 +55,7 @@ import {
   cloudServices, cloudConnected, loadCloud, onCloudChange, preloadGoogle, connectCloud, disconnectCloud, readyCloud,
   uploadToCloud, listCloudBackups, downloadFromCloud,
 } from "./cloud.js";
+import { backupKindOf, KEEP_IN_CLOUD } from "./lib/cloud.js";
 import { READER_THEME_CSS, readerPrefs, pdfThemed, pdfColors, pdfView, restyleReader } from "./readerprefs.js";
 
 const THEME_LABEL = { dark: "Dark", sepia: "Sepia", light: "Light", black: "Black" };
@@ -865,7 +866,7 @@ function paintBusy() {
   if (bar) bar.style.width = `${bk.busy.pct}%`;
   list?.querySelector(".bk-progress")?.setAttribute("aria-valuenow", String(bk.busy.pct));
 }
-const BUSY = { upload: "Uploading…", download: "Downloading…", list: "Looking…" };
+const BUSY = { upload: "Uploading…", download: "Downloading…" };
 const busyText = () => (BUSY[bk.busy.phase] || (bk.busy.kind === "restore" ? "Restoring…" : "Preparing…")) + ` ${bk.busy.pct} %`;
 
 function setNote(text, error = false) {
@@ -1046,7 +1047,7 @@ function backupSection() {
         )
       : h(
           "button",
-          { class: "bk-go", type: "button", "data-key": "backup:start", disabled: !!busy, onclick: () => startBackup(bk.kind) },
+          { class: "bk-go", type: "button", "data-key": "backup:start", disabled: !!busy || !!cl.busy, onclick: () => startBackup(bk.kind) },
           "Back up now"
         );
 
@@ -1071,7 +1072,7 @@ function backupSection() {
         bk.ready ? "Ready — tap Save to choose where it goes." : bk.note || placeLine()
       ),
       // After a backup the note says how it went; where the next one goes stays in view.
-      bk.note && !bk.ready && !busy && hasPlace() ? h("p", { class: "bk-note bk-note--place" }, placeLine()) : null
+      bk.note && !bk.ready && !busy && hasPlace() ? h("p", { class: "bk-note bk-note--place" }, placeLine({ after: !bk.error })) : null
     )
   );
 }
@@ -1079,13 +1080,15 @@ function backupSection() {
 // Under the button: where the backup goes. Once a file was picked (Chrome),
 // the next one goes over it — with a way to choose another place.
 const hasPlace = () => !!(cloudConnected() || rememberedPlace(bk.kind));
-function placeLine() {
+// `after`: under a note that already said where the backup went — the cloud
+// line is then just the way out to a file.
+function placeLine({ after = false } = {}) {
   const cloud = cloudConnected();
   if (cloud)
     return h(
       "span",
       { "data-key": "backup:place" },
-      `Goes to ${cloud.where}, as a new file — the last 10 are kept. `,
+      after ? null : `Goes to ${cloud.where}. `,
       h(
         "button",
         { class: "bk-change", type: "button", "data-key": "backup:to-file", disabled: !!bk.busy, onclick: () => startBackup(bk.kind, { toFile: true }) },
@@ -1093,6 +1096,9 @@ function placeLine() {
       )
     );
   const name = rememberedPlace(bk.kind);
+  // A cloud is on offer just below: point there rather than at a cloud folder
+  // in the picker (iPhone / iPad keep their Files advice: the share sheet).
+  if (!name && cloudServices().length && saveMethod() !== "share") return "Saves a file — or connect a cloud below, and backups go straight there.";
   if (!name) return saveAdvice();
   return h(
     "span",
@@ -1109,41 +1115,89 @@ function placeLine() {
 // ---- Cloud ------------------------------------------------------------------
 // Connect one service (src/cloud.js); then Back up now sends there, and
 // Restore can fetch from there. Shown only when this build knows a service.
-const CLOUD_HINT = {
-  gdrive: "Backups go to a “Ream backups” folder in your Drive. Ream sees only the files it makes.",
-  dropbox: "Backups go to Dropbox › Apps › Ream. Ream sees nothing else in your Dropbox.",
+// Each service is a row with its mark; connected, the one row says so (and
+// whose account) — where the backups go is said once, under Back up now.
+// What goes wrong while connecting is said here, in this card, not up there.
+const cl = { busy: null, error: null, fresh: null }; // busy: "connect:<id>" | "list"; fresh: the id just connected
+const CLOUD_MARK = {
+  // Monochrome marks, drawn in the card's own colours.
+  gdrive:
+    '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 10l-6 10-3-5 6-10z"/><path d="M9 15h12l-3 5H6"/><path d="M15 15L9 5h6l6 10z"/></svg>',
+  dropbox:
+    '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M7 3.5l5 3.2-5 3.2-5-3.2z"/><path d="M17 3.5l5 3.2-5 3.2-5-3.2z"/><path d="M7 9.9l5 3.2-5 3.2-5-3.2z"/><path d="M17 9.9l5 3.2-5 3.2-5-3.2z"/><path d="M7 18.1l5 3 5-3"/></svg>',
 };
+const CLOUD_HINT = { gdrive: "Into a “Ream backups” folder", dropbox: "Into Apps › Ream" };
+const cloudMark = (id, on = false) => h("span", { class: "cl-mark" + (on ? " is-on" : ""), "aria-hidden": "true", html: CLOUD_MARK[id] || "" });
+
 function cloudSection() {
   const services = cloudServices();
   if (!services.length) return null;
   const on = cloudConnected();
+  const busy = !!bk.busy || !!cl.busy;
+  // Just connected: the row glows green once.
+  if (cl.fresh) setTimeout(() => (cl.fresh = null), 1700);
   const rows = on
     ? [
         h(
           "div",
-          { class: "set-row", "data-key": `cloud:${on.id}` },
-          rowHead(`${on.label}${on.account ? ` · ${on.account}` : ""}`, `Connected. ${CLOUD_HINT[on.id]}`),
-          h("button", { class: "set-btn", type: "button", "data-key": "cloud:disconnect", disabled: !!bk.busy, onclick: askDisconnect }, "Disconnect")
+          { class: "set-row cl-row" + (cl.fresh === on.id ? " is-fresh" : ""), "data-key": `cloud:${on.id}` },
+          cloudMark(on.id, true),
+          h(
+            "div",
+            { class: "set-row__head" },
+            h("span", { class: "set-row__label" }, on.label, h("span", { class: "set-tag cl-tag" }, "Connected")),
+            h("span", { class: "set-row__hint cl-account", title: on.account || null }, on.account || CLOUD_HINT[on.id])
+          ),
+          h("button", { class: "set-btn", type: "button", "data-key": "cloud:disconnect", disabled: busy, onclick: askDisconnect }, "Disconnect")
         ),
       ]
-    : services.map((c) =>
-        h(
+    : services.map((c) => {
+        const connecting = cl.busy === `connect:${c.id}`;
+        return h(
           "div",
-          { class: "set-row", "data-key": `cloud:${c.id}` },
+          { class: "set-row cl-row", "data-key": `cloud:${c.id}` },
+          cloudMark(c.id),
           rowHead(c.label, CLOUD_HINT[c.id]),
-          h("button", { class: "set-btn", type: "button", "data-key": `cloud:connect:${c.id}`, disabled: !!bk.busy, onclick: () => connect(c) }, "Connect")
-        )
-      );
-  return section("Cloud", h("div", { class: "set-card" }, rows));
+          h(
+            "button",
+            { class: "set-btn", type: "button", "data-key": `cloud:connect:${c.id}`, disabled: busy, "aria-busy": connecting ? "true" : null, onclick: () => connect(c) },
+            connecting ? "Connecting…" : "Connect"
+          )
+        );
+      });
+  return section(
+    "Cloud",
+    h(
+      "div",
+      { class: "set-card" },
+      rows,
+      cl.error ? h("p", { class: "bk-note is-err cl-note", role: "alert", "data-key": "cloud:note" }, cl.error) : null,
+      h(
+        "p",
+        { class: "cl-about" },
+        on
+          ? `Each backup goes there as a new file; the last ${KEEP_IN_CLOUD} of each kind are kept.`
+          : "Connect one and Back up now sends there — nothing to pick each time. Ream sees only the files it makes."
+      )
+    )
+  );
+}
+function cloudFailed(err) {
+  console.warn("Connect:", err);
+  cl.error = err?.message || String(err);
 }
 async function connect(c) {
+  if (cl.busy || bk.busy) return;
+  cl.busy = `connect:${c.id}`;
+  cl.error = null;
+  renderList();
   try {
     const on = await connectCloud(c.id); // Dropbox leaves for dropbox.com here
-    setNote(`Connected to ${on.label}${on.account ? ` as ${on.account}` : ""}. Back up now sends there.`);
+    cl.fresh = on.id;
   } catch (err) {
-    console.warn("Connect:", err);
-    setNote(err?.message || String(err), true);
+    cloudFailed(err);
   }
+  cl.busy = null;
   renderList();
 }
 async function askDisconnect() {
@@ -1156,31 +1210,95 @@ async function askDisconnect() {
   );
   if (!ok) return;
   await disconnectCloud();
+  cl.fresh = cl.error = null;
   setNote(null);
   renderList();
 }
-/** A cloud sign-in came back (Dropbox, at launch): show how it went on Storage. */
-export function cloudSignedIn({ ok, message }) {
-  setNote(ok ? `${message} Back up now sends there.` : message, !ok);
+/**
+ * A cloud sign-in came back (Dropbox, at launch): show how it went on Storage
+ * — and, when it was started to restore (the empty Library), go on to that.
+ */
+export function cloudSignedIn({ ok, message, service, then }) {
+  cl.error = ok ? null : message;
+  cl.fresh = ok ? service : null;
   openSettingsTab("storage");
+  if (ok && then === "restore") chooseCloudBackup();
+  else list?.querySelector(".cl-row")?.scrollIntoView({ block: "nearest" });
 }
+
+/**
+ * Restore from a cloud service, from outside Settings (the empty Library's
+ * "Restore from a backup"): connect it first if need be — inside the tap, for
+ * Google's window — then, on Storage (where the download's progress shows),
+ * the list of backups there.
+ */
+export async function restoreFromCloud(id) {
+  if (cloudConnected()?.id !== id) {
+    const svc = cloudServices().find((c) => c.id === id);
+    try {
+      await connectCloud(id, { then: "restore" }); // Dropbox leaves for dropbox.com here
+    } catch (err) {
+      console.warn("Connect:", err);
+      await settled();
+      await showNoticeSheet(`${svc?.label || "The cloud"} wasn’t connected`, err?.message || String(err));
+      return;
+    }
+    cl.fresh = id;
+  }
+  await settled();
+  openSettingsTab("storage");
+  await chooseCloudBackup();
+}
+// Wait for the sheet the tap came from to finish closing before moving on.
+async function settled() {
+  while (overlayOpen()) await new Promise((r) => setTimeout(r, 16));
+}
+
+// "Today, 07:46" / "Yesterday, 21:04" / "3 Dec, 21:04" (and the year, if not this one).
+function dayTime(at) {
+  const d = new Date(at);
+  const time = d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  const today = new Date();
+  const days = Math.round((new Date(today.toDateString()) - new Date(d.toDateString())) / 86400000);
+  if (days === 0) return `Today, ${time}`;
+  if (days === 1) return `Yesterday, ${time}`;
+  const date = d.toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    ...(d.getFullYear() !== today.getFullYear() ? { year: "numeric" } : {}),
+  });
+  return `${date}, ${time}`;
+}
+const KIND_LABEL = { full: "Everything", data: "Reading only" };
+
 async function chooseCloudBackup() {
   const cloud = cloudConnected();
-  if (bk.busy || !cloud) return;
-  let list;
+  if (bk.busy || cl.busy || !cloud) return;
+  cl.busy = "list";
+  renderList();
+  let found;
   try {
-    list = await listCloudBackups();
+    found = await listCloudBackups();
   } catch (err) {
-    await showNoticeSheet(`Couldn’t look in ${cloud.label}`, err?.message || String(err));
+    cl.busy = null;
     renderList();
+    await showNoticeSheet(`Couldn’t look in ${cloud.label}`, err?.message || String(err));
     return;
   }
-  if (!list.length) {
-    await showNoticeSheet("No backups there yet", `There’s no Ream backup in ${cloud.where} yet.`);
+  cl.busy = null;
+  renderList();
+  if (!found.length) {
+    await showNoticeSheet("No backups there yet", `There’s no Ream backup in ${cloud.where} yet. Back up now from this phone first, or from the device that has your library.`);
     return;
   }
   showActionSheet(
-    list.slice(0, 12).map((e) => ({ label: `${e.name.replace(/\.zip$/i, "")} · ${formatBytes(e.size)}`, onClick: () => fetchAndRestore(e, cloud) })),
+    found.map((e) => ({
+      label: [
+        h("span", { class: "action-item__main" }, KIND_LABEL[backupKindOf(e.name)] || e.name.replace(/\.zip$/i, "")),
+        h("span", { class: "action-item__sub" }, [e.at ? dayTime(e.at) : null, formatBytes(e.size)].filter(Boolean).join(" · ")),
+      ],
+      onClick: () => fetchAndRestore(e, cloud),
+    })),
     { title: `Restore from ${cloud.label}` }
   );
 }
@@ -1227,8 +1345,12 @@ function restoreSection() {
       ? h(
           "div",
           { class: "set-row", "data-key": "backup:cloud-restore-row" },
-          rowHead(`From ${cloud.label}`, "The backups Ream sent there."),
-          h("button", { class: "set-btn", type: "button", "data-key": "backup:cloud-restore", disabled: !!busy, onclick: chooseCloudBackup }, "Choose…")
+          rowHead(`From ${cloud.label}`, `The last ${KEEP_IN_CLOUD} backups of each kind.`),
+          h(
+            "button",
+            { class: "set-btn", type: "button", "data-key": "backup:cloud-restore", disabled: !!busy || !!cl.busy, "aria-busy": cl.busy === "list" ? "true" : null, onclick: chooseCloudBackup },
+            cl.busy === "list" ? "Looking…" : "Choose…"
+          )
         )
       : null;
   const n = list_?.length;
