@@ -1,4 +1,4 @@
-import { test, expect, openApp, importBook, importBooks, tiles, tile } from "./helpers.js";
+import { test, expect, openApp, importBook, importBooks, tiles, tile, longPress } from "./helpers.js";
 
 test.describe("library", () => {
   test("starts empty, with the version in the footer", async ({ page }) => {
@@ -135,12 +135,6 @@ test.describe("shelf alignment", () => {
 });
 
 test.describe("multi-select", () => {
-  // A held finger: the long-press that starts a selection on a phone.
-  async function longPress(page, loc) {
-    await loc.dispatchEvent("pointerdown", { pointerType: "touch", isPrimary: true });
-    await page.waitForTimeout(600);
-    await loc.dispatchEvent("pointerup", { pointerType: "touch", isPrimary: true });
-  }
   // A shelf with one series (Ember Saga, 2 volumes) and two standalone books.
   async function shelf(page) {
     await openApp(page);

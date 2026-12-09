@@ -602,7 +602,10 @@ function openEditorShell(title) {
 
 // Edit details — type over any field; what's typed always wins. An emptied
 // field drops the override and reverts to the file's value.
-function showEditDetails(m) {
+// `back` is the page to re-render after saving ([kind, id]) — by default the
+// edited item's own; a series volume edited from its sheet goes back to the
+// series page, not to a page of its own.
+function showEditDetails(m, back = [m.kind, m.id]) {
   const cur = {
     title: m.title,
     author: m.author,
@@ -657,7 +660,7 @@ function showEditDetails(m) {
       else delete b.overrides.subjects;
       await dbPut("books", b);
     }
-    closeOverlay(() => renderInfo(m.kind, m.id, { keepScroll: true }));
+    closeOverlay(() => renderInfo(back[0], back[1], { keepScroll: true }));
   };
 }
 
@@ -797,7 +800,7 @@ function showVolumeSheet(s, book, start, end) {
 
   // Volume overflow menu (⋯) and the Edit-details editor both act on this
   // volume as if it were a standalone book.
-  const editVolume = () => closeOverlay(() => showEditDetails(infoModel("book", book.id)));
+  const editVolume = () => closeOverlay(() => showEditDetails(infoModel("book", book.id), ["series", s.id]));
   const removeVolume = () => closeOverlay(() => takeOutOfSeries(book));
   const deleteVolume = () => closeOverlay(() => confirmDeleteVolume(book));
   const markVolume = () =>

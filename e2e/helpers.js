@@ -57,6 +57,13 @@ export const tiles = (page) => page.locator("#lib-body .tile:not(.tile--import)"
 export const tile = (page, title) =>
   tiles(page).filter({ has: page.locator(".tile__title", { hasText: title }) });
 
+/** A held finger on `loc`: the long-press that selects a cover or opens a volume's sheet. */
+export async function longPress(page, loc) {
+  await loc.dispatchEvent("pointerdown", { pointerType: "touch", isPrimary: true });
+  await page.waitForTimeout(600);
+  await loc.dispatchEvent("pointerup", { pointerType: "touch", isPrimary: true });
+}
+
 /** Import a book and wait until its tile is on the shelf. */
 export async function importBook(page, name, title) {
   await importBooks(page, name);
