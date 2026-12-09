@@ -146,7 +146,7 @@ test.describe("multi-select", () => {
     await openApp(page);
     await importBooks(page, "vol1.epub", "vol2.epub");
     await page.locator("#suggest-group").click();
-    await expect(tile(page, "Ember Saga")).toBeVisible();
+    await expect(tiles(page)).toHaveCount(1); // the two volumes have become one series tile
     await importBook(page, "basic.epub", "The Lamplighter");
     await importBook(page, "ncx-only.epub", "Old Format");
     await expect(tiles(page)).toHaveCount(3);
