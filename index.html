@@ -171,15 +171,20 @@
       </main>
 
       <!-- =====================================================================
-           Library selection mode bar (long-press to group covers into a series)
+           Library selection mode bar (long-press any cover — book or series —
+           to select it; group, delete, or open the one item's actions)
            ================================================================== -->
       <div id="select-bar" class="select-bar" hidden>
         <button id="select-cancel" class="select-bar__cancel" aria-label="Cancel selection">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
         </button>
         <span id="select-count" class="select-bar__count">0 selected</span>
+        <button id="select-all" class="select-bar__all"><span class="narrow-only">All</span><span class="wide-only">Select all</span></button>
         <button id="select-group" class="select-bar__group">Group as series</button>
         <button id="select-delete" class="select-bar__delete">Delete</button>
+        <button id="select-more" class="select-bar__more" aria-label="More actions" hidden>
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="5" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="19" cy="12" r="1.7" fill="currentColor"/></svg>
+        </button>
       </div>
 
       <!-- =====================================================================

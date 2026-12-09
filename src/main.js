@@ -40,7 +40,9 @@ import { el, collectRefs, WIDE } from "./dom.js";
 import { books, loadState, putProgress } from "./state.js";
 import { kvGet, kvDelete } from "./db.js";
 import { go, closeOverlay, overlayOpen, renderCurrentRoute } from "./router.js";
-import { renderLibrary, setLibFilter, exitSelection, isSelecting, confirmGrouping, confirmDeleteSelection } from "./library.js";
+import {
+  renderLibrary, setLibFilter, exitSelection, isSelecting, confirmGrouping, confirmDeleteSelection, selectAll, openSelectionMenu,
+} from "./library.js";
 import { toggleDrawer, closeDrawer, goChapter, flushReadingPosition, handleReaderKey } from "./reader.js";
 import { mountReadbar } from "./readbar.js";
 import { importFiles, pickFiles, createBook } from "./import.js";
@@ -97,6 +99,8 @@ function wireEvents() {
   el.selectCancel.addEventListener("click", exitSelection);
   el.selectGroup.addEventListener("click", confirmGrouping);
   el.selectDelete.addEventListener("click", confirmDeleteSelection);
+  el.selectAll.addEventListener("click", selectAll);
+  el.selectMore.addEventListener("click", openSelectionMenu);
 
   el.volumeScrim.addEventListener("click", () => closeOverlay());
   el.actionScrim.addEventListener("click", () => closeOverlay());

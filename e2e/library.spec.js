@@ -133,3 +133,86 @@ test.describe("shelf alignment", () => {
     expect(Math.abs(t1.y - t2.y)).toBeLessThan(1);
   });
 });
+
+test.describe("multi-select", () => {
+  // A held finger: the long-press that starts a selection on a phone.
+  async function longPress(page, loc) {
+    await loc.dispatchEvent("pointerdown", { pointerType: "touch", isPrimary: true });
+    await page.waitForTimeout(600);
+    await loc.dispatchEvent("pointerup", { pointerType: "touch", isPrimary: true });
+  }
+  // A shelf with one series (Ember Saga, 2 volumes) and two standalone books.
+  async function shelf(page) {
+    await openApp(page);
+    await importBooks(page, "vol1.epub", "vol2.epub");
+    await page.locator("#suggest-group").click();
+    await expect(tile(page, "Ember Saga")).toBeVisible();
+    await importBook(page, "basic.epub", "The Lamplighter");
+    await importBook(page, "ncx-only.epub", "Old Format");
+    await expect(tiles(page)).toHaveCount(3);
+  }
+  const bar = (page) => page.locator("#select-bar");
+
+  test("a series and a book are selected together and deleted at once", async ({ page }) => {
+    await shelf(page);
+    await longPress(page, tile(page, "Ember Saga"));
+    await expect(bar(page)).toBeVisible();
+    await expect(page.locator("#select-count")).toHaveText("1 selected");
+    await expect(tile(page, "Ember Saga")).toHaveClass(/tile--selected/);
+    await expect(page.locator("#select-more")).toBeVisible(); // one item: its own actions
+
+    await tile(page, "The Lamplighter").locator(".tile__cover").click();
+    await expect(page.locator("#select-count")).toHaveText("2 selected");
+    await expect(page.locator("#select-more")).toBeHidden();
+
+    await page.locator("#select-delete").click();
+    await expect(page.locator("#confirm-title")).toHaveText("Delete 1 series and 1 book?");
+    await expect(page.locator("#confirm-body")).toContainText("1 series (2 volumes) and 1 book");
+    await page.locator("#confirm-ok").click();
+    await expect(bar(page)).toBeHidden();
+    await expect(tiles(page)).toHaveCount(1);
+    await page.reload();
+    await expect(tiles(page)).toHaveCount(1);
+    await expect(tile(page, "Old Format")).toBeVisible();
+  });
+
+  test("a series with books selected takes them in as volumes", async ({ page }) => {
+    await shelf(page);
+    await longPress(page, tile(page, "The Lamplighter"));
+    await tile(page, "Ember Saga").locator(".tile__cover").click();
+    await expect(page.locator("#select-group")).toHaveText(/Add to/);
+    await page.locator("#select-group").click();
+    await expect(bar(page)).toBeHidden();
+    await expect(tiles(page)).toHaveCount(2);
+    await expect(tile(page, "Ember Saga").locator(".tile__meta")).toHaveText("3 volumes");
+  });
+
+  test("Select all takes the whole shelf; two series can't be grouped", async ({ page }) => {
+    await shelf(page);
+    await importBooks(page, "ash1.epub", "ash2.epub");
+    await page.locator("#suggest-group").click();
+    await expect(tiles(page)).toHaveCount(4);
+    await longPress(page, tile(page, "Old Format"));
+    await expect(page.locator("#select-group")).toBeDisabled(); // one book: nothing to group yet
+    await page.locator("#select-all").click();
+    await expect(page.locator("#select-count")).toHaveText("4 selected");
+    await expect(page.locator("#lib-body .tile--selected")).toHaveCount(4);
+    await expect(page.locator("#select-all")).toBeHidden();
+    await expect(page.locator("#select-group")).toBeHidden();
+  });
+
+  test("the bar's ⋯ opens the one selected series' menu", async ({ page }) => {
+    await shelf(page);
+    await longPress(page, tile(page, "Ember Saga"));
+    await page.locator("#select-more").click();
+    await expect(bar(page)).toBeHidden();
+    await expect(page.locator(".action-item", { hasText: "Series details" })).toBeVisible();
+  });
+
+  test("a right-click on a series still opens its menu", async ({ page }) => {
+    await shelf(page);
+    await tile(page, "Ember Saga").locator(".tile__cover").click({ button: "right" });
+    await expect(page.locator(".action-item", { hasText: "Series details" })).toBeVisible();
+    await expect(bar(page)).toBeHidden();
+  });
+});

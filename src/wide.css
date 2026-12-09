@@ -203,8 +203,11 @@
   .select-bar__cancel:hover { background: var(--pill); }
   .select-bar__count { flex: none; margin: 0 16px 0 4px; font-size: 13.5px; }
   .select-bar__group,
+  .select-bar__all,
   .select-bar__delete { padding: 9px 14px; border-radius: 9px; }
   .select-bar__group:hover:not(:disabled),
+  .select-bar__all:hover,
+  .select-bar__more:hover,
   .select-bar__delete:hover { background: var(--pill); }
 
   /* Drag-and-drop import: a clear drop target over the whole window. */

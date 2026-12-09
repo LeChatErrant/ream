@@ -117,6 +117,8 @@ export function collectRefs() {
     selectCancel: "select-cancel",
     selectCount: "select-count",
     selectGroup: "select-group",
+    selectAll: "select-all",
+    selectMore: "select-more",
     selectDelete: "select-delete",
     suggestSheet: "suggest-sheet",
     suggestScrim: "suggest-scrim",
@@ -181,7 +183,8 @@ export function collectRefs() {
 // On a computer the same action is a right-click (or the keyboard's menu key),
 // never a held mouse button:
 // `onLongPress` receives the viewport point it was raised at ({ x, y }), so a
-// wide screen can open its menu right there. `onTap` receives the click event
+// wide screen can open its menu right there, and how it was raised: "hold" (a
+// finger held still) or "menu" (right-click / menu key). `onTap` receives the click event
 // (for ⌘/Ctrl-click). A non-button target is made focusable and answers
 // Enter/Space, so the shelf is usable from the keyboard too.
 export function attachLongPress(node, { onLongPress, onTap, canStart = () => true, delay = 450, moveTolerance = 10 }) {
@@ -217,7 +220,7 @@ export function attachLongPress(node, { onLongPress, onTap, canStart = () => tru
     timer = setTimeout(() => {
       timer = null;
       longPressed = true;
-      onLongPress({ x: startX, y: startY });
+      onLongPress({ x: startX, y: startY }, "hold");
     }, delay);
   });
   node.addEventListener("pointermove", (e) => {
@@ -240,7 +243,7 @@ export function attachLongPress(node, { onLongPress, onTap, canStart = () => tru
       clear();
       const r = node.getBoundingClientRect();
       // The menu key reports no pointer position — anchor inside the target.
-      onLongPress(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : { x: r.left + 12, y: r.top + 12 });
+      onLongPress(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : { x: r.left + 12, y: r.top + 12 }, "menu");
       return;
     }
     if (canStart() || longPressed) e.preventDefault();

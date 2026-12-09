@@ -1,10 +1,10 @@
 // =========================================================================
 // LIBRARY (home) — the root screen: the Continue card, the cover shelf of books
-// and series, and the multi-select-into-a-series mode. Tapping a book cover
+// and series, and the multi-select mode (books and series alike). Tapping a book cover
 // opens its info page; tapping a series tile opens the series info page.
 // =========================================================================
 import { el, h, svg, ICON, coverNode, progressBar, attachLongPress } from "./dom.js";
-import { books, series, progressMap, ui, bookById, saveUi, deleteBook } from "./state.js";
+import { books, series, progressMap, ui, bookById, seriesById, saveUi, deleteBook } from "./state.js";
 import { normalize, toRoman, stripVolume, longestCommonName } from "./lib/text.js";
 import { chapterCount } from "./lib/chapters.js";
 import { formatAdded } from "./lib/format.js";
@@ -162,21 +162,16 @@ function continueSection(book) {
 }
 
 function bookTile(book, collides = false) {
+  const key = keyOf("book", book.id);
   const selecting = !!selection;
-  const selected = selecting && selection.has(book.id);
+  const selected = selecting && selection.has(key);
   const cover = coverNode(book, "tile__cover");
   cover.append(progressBar(bookPercent(book), "cover"));
   // Collision cue: an OUTLINED roman-numeral pill, deliberately distinct from
   // the filled series volume-count badge, so the two are never confused.
   const numeral = collides && book.volumeIndex ? toRoman(book.volumeIndex) : null;
   if (numeral) cover.append(h("span", { class: "vol-pill" }, numeral));
-  if (selected) cover.append(h("span", { class: "tile__check" }, "✓"));
-  // Pointer-only (hidden on touch, see .hover-ctl): a select ring on hover —
-  // the computer's way into the long-press's multi-select.
-  else cover.append(hoverCtl("tile__pick", selecting ? "Select" : "Select to group or delete", () => {
-    if (selection) toggleSelect(book.id);
-    else enterSelection(book.id);
-  }));
+  cover.append(selectMark(key, selected));
   // Meta line (11c): how much is in the thing, never where you are. A colliding
   // look-alike also gets a disambiguating prefix — its volume number, or the
   // added date when the number can't be resolved.
@@ -195,41 +190,71 @@ function bookTile(book, collides = false) {
   }
   const tile = h(
     "div",
-    { class: "tile" + (selecting ? " tile--selectable" : "") + (selected ? " tile--selected" : ""), dataset: { bookId: book.id } },
+    { class: tileClass("tile", selecting, selected), dataset: { bookId: book.id } },
     cover,
     h("div", { class: "tile__title" }, displayTitle(book)),
     meta
   );
-  attachTileGestures(tile, book);
+  attachLongPress(tile, {
+    canStart: () => !selection, // don't arm a new press while already selecting
+    onLongPress: () => enterSelection(key),
+    onTap: (e) => tapTile(e, key, () => openInfo("book", book.id)),
+  });
   return tile;
 }
 
 function seriesTile(s) {
+  const key = keyOf("series", s.id);
+  const selecting = !!selection;
+  const selected = selecting && selection.has(key);
   const cur = currentVolume(s);
   const cover = coverNode(cur, "tile__cover");
   cover.append(h("span", { class: "vol-badge" }, String(s.bookIds.length)));
   cover.append(progressBar(seriesPercent(s), "cover"));
   // Pointer-only ⋯: the same menu a long-press or right-click raises.
   cover.append(hoverCtl("tile__more", "More actions", (btn) => openInfoMenu(infoModel("series", s.id), { anchor: btn }), ICON.more));
+  cover.append(selectMark(key, selected));
   const stack = h("div", { class: "series-stack" }, h("i", { class: "series-stack__l3" }), h("i", { class: "series-stack__l2" }), cover);
   const n = s.bookIds.length;
   const tile = h(
     "div",
-    { class: "tile tile--series" },
+    { class: tileClass("tile tile--series", selecting, selected), dataset: { seriesId: s.id } },
     stack,
     h("div", { class: "tile__title" }, s.name),
     // Meta line (11c): "N volumes" — how much is in the series, never position.
     h("div", { class: "tile__meta" }, `${n} volume${n === 1 ? "" : "s"}`)
   );
-  // Tap opens the series page; long-press (right-click on a computer) raises
-  // its actions (edit, series details, delete) without a detour through that
-  // page — at the pointer, on a wide screen.
+  // Tap opens the series page; a long-press selects it, like a book. A
+  // right-click on a computer still raises its actions (edit, series details,
+  // delete) at the pointer — as does the ⋯ on hover.
   attachLongPress(tile, {
     canStart: () => !selection,
-    onLongPress: (at) => openInfoMenu(infoModel("series", s.id), { at }),
-    onTap: () => { if (!selection) openInfo("series", s.id); },
+    onLongPress: (at, how) => (how === "menu" ? openInfoMenu(infoModel("series", s.id), { at }) : enterSelection(key)),
+    onTap: (e) => tapTile(e, key, () => openInfo("series", s.id)),
   });
   return tile;
+}
+
+const tileClass = (base, selecting, selected) =>
+  base + (selecting ? " tile--selectable" : "") + (selected ? " tile--selected" : "");
+
+// The cover's selection mark: a ✓ once selected; otherwise, for a hovering
+// pointer only (see .hover-ctl), an empty ring — the computer's way into the
+// long-press's multi-select.
+function selectMark(key, selected) {
+  if (selected) return h("span", { class: "tile__check" }, "✓");
+  return hoverCtl("tile__pick", selection ? "Select" : "Select to group or delete", () => {
+    if (selection) toggleSelect(key);
+    else enterSelection(key);
+  });
+}
+
+// A shelf tile's tap: toggles it while selecting; ⌘/Ctrl-click starts a
+// selection (the computer's long-press); otherwise it opens the tile.
+function tapTile(e, key, open) {
+  if (selection) toggleSelect(key);
+  else if (e.metaKey || e.ctrlKey) enterSelection(key);
+  else open();
 }
 
 // A small control laid over a cover that only a hovering pointer sees (CSS
@@ -335,36 +360,41 @@ function setSort(id) {
 }
 
 // =========================================================================
-// Selection mode — long-press a cover to group covers into a series.
+// Selection mode — long-press any cover, a book or a whole series, to select
+// it; the select bar then groups, deletes or opens the one item's actions.
 // =========================================================================
-let selection = null; // Set of book ids, or null when not selecting
+let selection = null; // Set of "book:<id>" / "series:<id>" keys, or null when not selecting
 export const isSelecting = () => selection !== null;
 
-function attachTileGestures(tile, book) {
-  attachLongPress(tile, {
-    canStart: () => !selection, // don't arm a new press while already selecting
-    onLongPress: () => enterSelection(book.id),
-    // ⌘/Ctrl-click is the computer's way into multi-select, like a long-press.
-    onTap: (e) => {
-      if (selection) toggleSelect(book.id);
-      else if (e.metaKey || e.ctrlKey) enterSelection(book.id);
-      else openInfo("book", book.id);
-    },
-  });
+const keyOf = (kind, id) => `${kind}:${id}`;
+const itemKey = (it) => (it.type === "series" ? keyOf("series", it.series.id) : keyOf("book", it.book.id));
+
+// What the selection holds right now — standalone books and series. Anything
+// deleted in the meantime simply drops out.
+function selectedItems() {
+  const out = { books: [], series: [] };
+  for (const key of selection || []) {
+    const i = key.indexOf(":");
+    const kind = key.slice(0, i);
+    const id = key.slice(i + 1);
+    const item = kind === "series" ? seriesById(id) : bookById(id);
+    if (item) out[kind === "series" ? "series" : "books"].push(item);
+  }
+  return out;
 }
 
-function enterSelection(id) {
-  selection = new Set([id]);
+function enterSelection(key) {
+  selection = new Set([key]);
   document.getElementById("app").classList.add("selecting");
-  updateSelectBar();
   renderLibrary();
+  updateSelectBar();
 }
-function toggleSelect(id) {
-  if (selection.has(id)) selection.delete(id);
-  else selection.add(id);
+function toggleSelect(key) {
+  if (selection.has(key)) selection.delete(key);
+  else selection.add(key);
   if (selection.size === 0) return exitSelection();
-  updateSelectBar();
   renderLibrary();
+  updateSelectBar();
 }
 export function exitSelection() {
   selection = null;
@@ -372,33 +402,94 @@ export function exitSelection() {
   el.selectBar.hidden = true;
   renderLibrary();
 }
-function updateSelectBar() {
-  el.selectBar.hidden = false;
-  el.selectCount.textContent = `${selection.size} selected`;
-  el.selectGroup.disabled = selection.size < 2;
+
+// Select every tile the shelf shows (the search filter applies).
+export function selectAll() {
+  if (!selection) return;
+  for (const it of shelfItems()) selection.add(itemKey(it));
+  renderLibrary();
+  updateSelectBar();
 }
+
+const plural = (n, word) => `${n} ${word}${n === 1 || word === "series" ? "" : "s"}`;
+
+function updateSelectBar() {
+  const { books: bs, series: ss } = selectedItems();
+  const n = bs.length + ss.length;
+  el.selectBar.hidden = false;
+  el.selectCount.textContent = `${n} selected`;
+  el.selectAll.hidden = shelfItems().every((it) => selection.has(itemKey(it)));
+  // Group: books alone make a new series (it takes two); one series with books
+  // takes them in as its next volumes; two series can't be grouped.
+  const group = el.selectGroup;
+  const label = (short, long) =>
+    group.replaceChildren(h("span", { class: "narrow-only" }, short), h("span", { class: "wide-only select-bar__long" }, long));
+  if (!ss.length) {
+    group.hidden = false;
+    group.disabled = bs.length < 2;
+    label("Group", "Group as series");
+  } else if (ss.length === 1 && bs.length) {
+    group.hidden = false;
+    group.disabled = false;
+    label("Add to series", `Add to “${ss[0].name}”`);
+  } else {
+    group.hidden = true;
+  }
+  // One item: its own actions (edit, mark read…), as its long-press used to.
+  el.selectMore.hidden = n !== 1;
+}
+
 export async function confirmGrouping() {
-  const ids = [...selection];
-  if (ids.length < 2) return;
-  const titles = ids.map((id) => bookById(id)?.title || "");
+  const { books: bs, series: ss } = selectedItems();
+  if (ss.length === 1 && bs.length) {
+    const s = ss[0];
+    await groupIntoSeries([...s.bookIds, ...bs.map((b) => b.id)], s.name);
+    exitSelection();
+    return;
+  }
+  if (ss.length || bs.length < 2) return;
+  const titles = bs.map((b) => b.title || "");
   const prefill = longestCommonName(titles) || stripVolume(titles[0]);
   const name = await showNameSheet("Name this series", prefill, "Create series");
   if (name) {
-    await groupIntoSeries(ids, name);
+    await groupIntoSeries(bs.map((b) => b.id), name);
     exitSelection();
   }
 }
 
+// The delete confirmation's wording for what's selected: one book, one series,
+// several books, or a mix — counting a series' volumes, since they go too.
+function deleteCopy(bs, ss, volumes) {
+  const tail = " will be removed from this device — the files and your place in them. This can't be undone.";
+  if (!ss.length && bs.length === 1) {
+    return ["Delete this book?", `“${displayTitle(bs[0])}” will be removed from this device — the file and your place in it. This can't be undone.`];
+  }
+  if (!ss.length) return [`Delete ${bs.length} books?`, "They" + tail];
+  if (ss.length === 1 && !bs.length) return ["Delete this series?", `“${ss[0].name}” and its ${plural(volumes, "volume")}` + tail];
+  const parts = [ss.length && plural(ss.length, "series"), bs.length && plural(bs.length, "book")].filter(Boolean);
+  const detailed = [`${plural(ss.length, "series")} (${plural(volumes, "volume")})`, bs.length && plural(bs.length, "book")].filter(Boolean);
+  return [`Delete ${parts.join(" and ")}?`, detailed.join(" and ") + tail];
+}
+
 export async function confirmDeleteSelection() {
-  const ids = [...selection];
-  if (!ids.length) return;
-  const many = ids.length > 1;
-  const ok = await showConfirmSheet(
-    many ? `Delete ${ids.length} books?` : "Delete this book?",
-    (many ? "They will be" : "It will be") + " removed from this device — the file and your place in it. This can't be undone.",
-    "Delete"
-  );
+  const { books: bs, series: ss } = selectedItems();
+  const vols = ss.flatMap((s) => seriesVolumes(s));
+  const doomed = [...bs, ...vols];
+  if (!doomed.length) return;
+  const [title, body] = deleteCopy(bs, ss, vols.length);
+  const ok = await showConfirmSheet(title, body, "Delete");
   if (!ok) return;
-  for (const id of ids) await deleteBook(id);
+  for (const b of doomed) await deleteBook(b.id);
   exitSelection(); // re-renders the library
+}
+
+// The bar's ⋯ (one item selected): that book's or series' own menu. Selection
+// ends first — the menu's actions act on the item, not the selection.
+export function openSelectionMenu() {
+  const { books: bs, series: ss } = selectedItems();
+  const m = ss[0] ? infoModel("series", ss[0].id) : bs[0] ? infoModel("book", bs[0].id) : null;
+  if (!m) return;
+  const r = el.selectMore.getBoundingClientRect();
+  exitSelection();
+  openInfoMenu(m, { at: { x: r.right, y: r.top } });
 }
