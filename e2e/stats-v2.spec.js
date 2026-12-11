@@ -139,6 +139,10 @@ test("stats v2: a day, a week… and the average over a window", async ({ page }
   await expect(screen.getByRole("tab", { name: "Day" })).toHaveAttribute("aria-selected", "true");
   await expect(screen.locator(".st-hero__k")).toHaveText("Yesterday");
 
+  // No records either: pace and when you read, but no bests.
+  await expect(screen).not.toContainText(/Longest|Best week|Best month/);
+  await expect(screen.locator(".st-section", { hasText: "Pace" })).toBeVisible();
+
   // A day tapped on the heatmap opens in the Day tab.
   await screen.locator(".st-cal__day.l1, .st-cal__day.l2, .st-cal__day.l3, .st-cal__day.l4").first().click();
   await expect(screen.getByRole("tab", { name: "Day" })).toHaveAttribute("aria-selected", "true");

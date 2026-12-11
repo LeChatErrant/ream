@@ -24,7 +24,6 @@ import {
   DAY_START_HOUR,
   addDays,
   daysBetween,
-  weekStart,
   formatDay,
   formatDuration,
   averageWindow,
@@ -310,28 +309,19 @@ export function renderOverall2(content, scope) {
   // 2. How you usually read — on its own, set against nothing above.
   content.append(averagePanel(days, first, day));
 
-  // The rest: your reading days (each opens above), pace and bests.
+  // The rest: your reading days (each opens above), pace, and when you read.
   content.append(h("div", { class: "st-divider" }, h("span", null, `Since ${formatDay(first, day)}`)));
   content.append(dayPicker(days, day, first, (k) => v1.shelfDetail(rows, k, k), rerender));
-  content.append(moreSection(days, rows, day));
+  content.append(moreSection(rows));
 }
 
-// Pace, then the bests: day, sitting, week, month — and when in the day you read.
-function moreSection(days, rows, day) {
+// Pace, and when in the day you read. No bests (longest day, best week…):
+// records are a comparison too, and this screen makes none.
+function moreSection(rows) {
   const table = h("div", { class: "info-table st-table" });
   const pace = trackedPace();
   table.append(v1.row("Pace", pace ? `${v1.wpm(pace)} words / min` : `≈ ${v1.wpm(paceFor(null))} words / min · assumed`));
-  let top = null;
-  for (const [k, d] of days) if (d.ms > 0 && (!top || d.ms > top[1])) top = [k, d.ms];
-  let sitting = null;
-  for (const r of rows) if (r.best > 0 && (!sitting || r.best > sitting[1])) sitting = [r.day, r.best];
-  const bw = v1.bestOf(days, weekStart);
-  const bm = v1.bestOf(days, v1.monthKeyOf);
-  if (top) table.append(v1.row("Longest day", `${formatDuration(top[1])} · ${formatDay(top[0], day)}`));
-  if (sitting) table.append(v1.row("Longest sitting", `${formatDuration(sitting[1])} · ${formatDay(sitting[0], day)}`));
-  if (bw) table.append(v1.row("Best week", `${formatDuration(bw.ms)} · ${v1.weekRange(bw.from, day)}`));
-  if (bm) table.append(v1.row("Best month", `${formatDuration(bm.ms)} · ${v1.monthName(bm.from, day)}`));
-  return h("section", { class: "st-section" }, v1.label("Pace & bests"), table, v1.whenYouRead(rows));
+  return h("section", { class: "st-section" }, v1.label("Pace"), table, v1.whenYouRead(rows));
 }
 
 // ---- One book / series -----------------------------------------------------------

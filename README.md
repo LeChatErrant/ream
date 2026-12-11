@@ -161,7 +161,8 @@ Everything runs locally in the browser — no book ever leaves your device.
   over a window you pick (4 weeks, 12 weeks, 6 months, a year, all). The
   average counts every calendar day up to yesterday, days not read included;
   windows longer than your history are greyed out until it's long enough. The
-  two are kept apart: what you read is never set against your average.
+  two are kept apart: what you read is never set against your average, and
+  there are no records (best week, longest day).
   While the switch is off the screens are hidden but the tracking keeps
   recording, so switching it on shows everything read so far
   (`src/lib/features.js`)
