@@ -114,18 +114,26 @@ test("stats v2: a day, a week… and the average over a window", async ({ page }
   // 2. On average: 40 days of history, so 12 weeks and up aren't there yet
   // and the whole history stands in for them.
   const avg = screen.locator(".st-avgpanel");
-  const over = avg.getByRole("combobox", { name: "Average over" });
-  await expect(over).toHaveValue("all");
-  await expect(over.locator("option[value='12w']")).toHaveAttribute("disabled", "");
+  const over = avg.getByRole("button", { name: "Average over the since you started" });
+  await expect(over).toHaveText("Since you started");
   await expect(avg.locator(".st-avg__v")).toHaveText("30 min a day");
   await expect(avg.locator(".st-avg__sub")).toHaveText("About 3 h 30 a week · 15 h a month");
   await expect(avg).toContainText("Days you read40 of 40 · about 7 a week");
-  await expect(avg).toContainText("A reading day30 min");
+  await expect(avg).not.toContainText("On those days"); // every day read: the same figure
 
-  // Another window redraws the average alone: the period above is untouched.
+  // The app's own picker, listing only the windows there's history for;
+  // another window redraws the average alone — the period above is untouched.
   const before = await hero.innerHTML();
-  await over.selectOption("4w");
-  await expect(over).toHaveValue("4w");
+  await over.click();
+  const sheet = page.locator("#action-sheet");
+  await expect(sheet.locator(".action-title")).toHaveText("Average over");
+  await expect(sheet.locator(".action-item:not(.action-item--cancel)")).toHaveText([
+    "Last 4 weeks",
+    "Since you started",
+  ]);
+  await sheet.getByRole("button", { name: "Last 4 weeks" }).click();
+  await expect(sheet).toBeHidden();
+  await expect(avg.getByRole("button", { name: "Average over the last 4 weeks" })).toHaveText("Last 4 weeks");
   await expect(avg).toContainText("28 of 28");
   expect(await hero.innerHTML()).toBe(before);
   await expect(screen.getByRole("tab", { name: "Day" })).toHaveAttribute("aria-selected", "true");

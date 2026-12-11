@@ -32,6 +32,7 @@ import {
   DAYS_PER_MONTH,
 } from "./lib/stats.js";
 import { statRows, trackedPace, paceFor } from "./stats.js";
+import { showActionSheet } from "./sheets.js";
 import { wordsRead } from "./reading.js";
 import * as v1 from "./statsview.js";
 
@@ -75,23 +76,36 @@ function approx(ms) {
   return formatDuration(Math.max(step, Math.round(min / step) * step) * 60000);
 }
 
-// The window, as a quiet drop-down in the section's head: picking one redraws
+// The window, as a quiet "Last 12 weeks ▾" in the section's head that opens the
+// app's own picker (a bottom sheet on a phone, a popover on a wide screen),
+// listing the windows your history is long enough for. Picking one redraws
 // this panel only — nothing else on the screen depends on it.
+const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 function windowPicker(avg, first, day, onPick) {
-  const sel = h("select", { class: "st-select", "aria-label": "Average over" });
-  for (const [key, , long] of AVG_WINDOWS) {
-    const ok = key === "all" || averageWindow(key, first, day).full;
-    sel.append(h("option", { value: key, disabled: !ok, selected: avg.key === key }, long));
-  }
-  sel.addEventListener("change", () => {
-    win = sel.value;
-    onPick();
-  });
-  return h("label", { class: "st-selectwrap" }, sel);
+  const long = AVG_WINDOWS.find(([k]) => k === avg.key)[2];
+  const open = (anchor) =>
+    showActionSheet(
+      AVG_WINDOWS.filter(([key]) => key === "all" || averageWindow(key, first, day).full).map(([key, , name]) => ({
+        label: capital(name),
+        checked: key === avg.key,
+        onClick: () => {
+          win = key;
+          onPick();
+        },
+      })),
+      { anchor, title: "Average over" }
+    );
+  return h(
+    "button",
+    { class: "sort-btn st-winbtn", "aria-haspopup": "dialog", "aria-label": `Average over the ${long}`, onclick: (e) => open(e.currentTarget) },
+    capital(long),
+    svg('<svg viewBox="0 0 24 24" width="13" height="13" style="margin-left:2px"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>')
+  );
 }
 
 // "How do I usually read": a day's reading over the window, every calendar day
-// counted; the same in a week and a month, rounded; and how often you read.
+// counted (days not read pull it down); the same in a week and a month,
+// rounded; how often you read, and how long you read on the days you do.
 function averagePanel(days, first, day) {
   const avg = averageOf(days, first, day);
   const redraw = () => node.replaceWith(averagePanel(days, first, day));
@@ -103,10 +117,10 @@ function averagePanel(days, first, day) {
     const table = h("div", { class: "info-table st-table st-avg__facts" });
     const often = avg.n >= 7 ? ` · about ${Math.round((avg.read / avg.n) * 7)} a week` : "";
     table.append(v1.row("Days you read", `${avg.read} of ${avg.n}${often}`));
-    if (avg.read) table.append(v1.row("A reading day", formatDuration(avg.ms / avg.read)));
+    if (avg.read && avg.read < avg.n) table.append(v1.row("On those days", `${formatDuration(avg.ms / avg.read)} a day`));
     body.push(table);
     const span = avg.n === 1 ? formatDay(avg.from, day) : `${formatDay(avg.from, day)} – ${formatDay(avg.to, day)}`;
-    body.push(h("p", { class: "st-note" }, `${span} · every day counted, read or not.`));
+    body.push(h("p", { class: "st-note" }, `${span}. The average counts every day, read or not.`));
   }
   const node = h("section", { class: "st-section st-avgpanel" }, v1.label("On average", windowPicker(avg, first, day, redraw)), ...body);
   return node;
