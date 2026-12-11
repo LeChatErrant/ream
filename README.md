@@ -156,11 +156,12 @@ Everything runs locally in the browser — no book ever leaves your device.
   **V2** (`src/statsview2.js`, picked in Settings) asks two questions instead:
   how much you read in a given day / week / month / year (‹ › to step back;
   a day is shown hour by hour, and a tapped calendar day opens there), and how
-  much you read on average — a day, a week, a month — over a window you pick
-  (4 weeks, 12 weeks, 6 months, a year, all). The average counts every
-  calendar day up to yesterday, days not read included; windows longer than
-  your history are greyed out until it's long enough. It is also the dashed
-  line and the "more / less than your average" line of the first question.
+  you usually read — a day's reading on average (with the week and month it
+  makes, rounded), how many days you read and how long a reading day runs —
+  over a window you pick (4 weeks, 12 weeks, 6 months, a year, all). The
+  average counts every calendar day up to yesterday, days not read included;
+  windows longer than your history are greyed out until it's long enough. The
+  two are kept apart: what you read is never set against your average.
   While the switch is off the screens are hidden but the tracking keeps
   recording, so switching it on shows everything read so far
   (`src/lib/features.js`)

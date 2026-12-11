@@ -13,8 +13,10 @@
 //      be given from the first full day on: a short history only means the
 //      longer windows aren't there yet (lib/stats.js averageWindow).
 //
-// The one bridge between them: question 2's average is the dashed line on
-// question 1's chart and what its "▲ more than your average" line measures.
+// The two are kept apart on purpose: how much you read is never set against
+// your average (no dashed line, no "more / less than usual"). They are
+// different facts, and a comparison reads as a target. Changing the average's
+// window redraws its own panel and nothing else.
 // =========================================================================
 import { h, svg, ICON } from "./dom.js";
 import { formatCompactNumber } from "./lib/format.js";
@@ -22,11 +24,9 @@ import {
   DAY_START_HOUR,
   addDays,
   daysBetween,
-  dayDate,
   weekStart,
   formatDay,
   formatDuration,
-  formatHoursShort,
   averageWindow,
   AVG_WINDOWS,
   DAYS_PER_MONTH,
@@ -67,46 +67,49 @@ function averageOf(days, first, day) {
   return { ...w, key, ms, perDay: ms / w.n, read: v1.daysRead(days, w.from, w.to) };
 }
 
-function averagePanel(days, first, day, avg, rerender) {
-  const tabs = h("div", { class: "st-tabs st-tabs--5", role: "tablist", "aria-label": "Average over" });
-  for (const [key, short, long] of AVG_WINDOWS) {
+// A rounded duration, for figures that are only ever approximate (an average
+// week or month): to 5 min under an hour, the half hour under 10 h, else the hour.
+function approx(ms) {
+  const min = ms / 60000;
+  const step = min < 60 ? 5 : min < 600 ? 30 : 60;
+  return formatDuration(Math.max(step, Math.round(min / step) * step) * 60000);
+}
+
+// The window, as a quiet drop-down in the section's head: picking one redraws
+// this panel only — nothing else on the screen depends on it.
+function windowPicker(avg, first, day, onPick) {
+  const sel = h("select", { class: "st-select", "aria-label": "Average over" });
+  for (const [key, , long] of AVG_WINDOWS) {
     const ok = key === "all" || averageWindow(key, first, day).full;
-    tabs.append(
-      h(
-        "button",
-        {
-          class: "st-tab" + (avg.key === key ? " is-on" : ""),
-          role: "tab",
-          "aria-selected": avg.key === key ? "true" : "false",
-          "aria-label": `Average, ${long}`,
-          title: ok ? long : `Not yet: you started ${formatDay(first, day)}`,
-          disabled: !ok,
-          onclick: () => {
-            win = key;
-            rerender();
-          },
-        },
-        short
-      )
-    );
+    sel.append(h("option", { value: key, disabled: !ok, selected: avg.key === key }, long));
   }
-  const f = formatDuration;
-  const tiles = h(
-    "div",
-    { class: "st-tiles st-tiles--3 st-avg" },
-    v1.tile("A day", f(avg.perDay)),
-    v1.tile("A week", f(avg.perDay * 7)),
-    v1.tile("A month", f(avg.perDay * DAYS_PER_MONTH))
-  );
-  let note;
-  if (avg.live) note = `Today so far. From tomorrow on, the average counts whole days, read or not.`;
-  else {
+  sel.addEventListener("change", () => {
+    win = sel.value;
+    onPick();
+  });
+  return h("label", { class: "st-selectwrap" }, sel);
+}
+
+// "How do I usually read": a day's reading over the window, every calendar day
+// counted; the same in a week and a month, rounded; and how often you read.
+function averagePanel(days, first, day) {
+  const avg = averageOf(days, first, day);
+  const redraw = () => node.replaceWith(averagePanel(days, first, day));
+  const body = [h("div", { class: "st-avg__v" }, formatDuration(avg.perDay), h("span", { class: "st-avg__unit" }, " a day"))];
+  if (avg.live) {
+    body.push(h("p", { class: "st-note" }, "Today so far. From tomorrow on, it counts whole days, read or not."));
+  } else {
+    if (avg.ms) body.push(h("div", { class: "st-avg__sub" }, `About ${approx(avg.perDay * 7)} a week · ${approx(avg.perDay * DAYS_PER_MONTH)} a month`));
+    const table = h("div", { class: "info-table st-table st-avg__facts" });
+    const often = avg.n >= 7 ? ` · about ${Math.round((avg.read / avg.n) * 7)} a week` : "";
+    table.append(v1.row("Days you read", `${avg.read} of ${avg.n}${often}`));
+    if (avg.read) table.append(v1.row("A reading day", formatDuration(avg.ms / avg.read)));
+    body.push(table);
     const span = avg.n === 1 ? formatDay(avg.from, day) : `${formatDay(avg.from, day)} – ${formatDay(avg.to, day)}`;
-    note = `${f(avg.ms)} over ${v1.plural(avg.n, "day")} (${span}), read on ${avg.read} of them.`;
-    if (avg.key !== win) note += ` That's all there is so far: not enough history yet for the ${AVG_WINDOWS.find(([k]) => k === win)[2]}.`;
+    body.push(h("p", { class: "st-note" }, `${span} · every day counted, read or not.`));
   }
-  const aside = AVG_WINDOWS.find(([k]) => k === avg.key)[2];
-  return h("section", { class: "st-section st-avgpanel" }, v1.label("Average", aside), tabs, tiles, h("p", { class: "st-note" }, note));
+  const node = h("section", { class: "st-section st-avgpanel" }, v1.label("On average", windowPicker(avg, first, day, redraw)), ...body);
+  return node;
 }
 
 // ---- Question 1: how much, in a given period --------------------------------------
@@ -190,34 +193,9 @@ function periodSub(days, p, day) {
   return out.charAt(0).toUpperCase() + out.slice(1);
 }
 
-// "▲ 2 h 30 more than your average by Thursday (5 h 25)": the period against
-// the average day, times the days of it there have been (from your first).
-function versusAverage(p, ms, day, first, avg) {
-  if (!avg || avg.perDay <= 0) return null;
-  const start = p.from > first ? p.from : first;
-  const running = p.from <= day && p.to >= day;
-  const end = running ? day : p.to;
-  const expected = avg.perDay * (daysBetween(start, end) + 1);
-  const d = dayDate(day);
-  let when = "";
-  if (p.unit === "day") when = " day";
-  else if (running && p.to > day)
-    when = p.unit === "week" ? ` by ${v1.DOW_LONG[d.getDay()]}` : p.unit === "month" ? ` by the ${v1.ordinal(d.getDate())}` : ` by ${formatDay(day, day)}`;
-  else if (p.unit === "week") when = " week";
-  const diff = ms - expected;
-  const out = h("div", { class: "st-hero__cmp" });
-  if (Math.abs(diff) < 5 * 60000) out.append(`About your average${when} (${formatDuration(expected)})`);
-  else
-    out.append(
-      h("span", { class: diff > 0 ? "st-up" : "st-down", "aria-hidden": "true" }, diff > 0 ? "▲" : "▼"),
-      ` ${formatDuration(Math.abs(diff))} ${diff > 0 ? "more" : "less"} than your average${when} (${formatDuration(expected)})`
-    );
-  return out;
-}
-
 // The headline, its chart and the ‹ › to step through periods (or a swipe on
 // the chart). A tapped bar takes over the headline until tapped again.
-function totalsPanel({ rows, days, day, first, avg, rerender, detail }) {
+function totalsPanel({ rows, days, day, first, rerender, detail }) {
   const p = currentPeriod(day, days);
   const end = p.to < day ? p.to : day;
   const ms = v1.sumRange(days, p.from, end).ms;
@@ -226,12 +204,10 @@ function totalsPanel({ rows, days, day, first, avg, rerender, detail }) {
   const kEl = h("div", { class: "st-hero__k" });
   const vEl = h("div", { class: "st-hero__v" });
   const subEl = h("div", { class: "st-hero__sub" });
-  const cmpEl = versusAverage(p, ms, day, first, avg);
   const show = (x) => {
     kEl.textContent = x.k;
     vEl.textContent = x.v;
     subEl.textContent = x.sub || " ";
-    if (cmpEl) cmpEl.hidden = x !== total;
   };
   show(total);
 
@@ -261,12 +237,8 @@ function totalsPanel({ rows, days, day, first, avg, rerender, detail }) {
       const b = buckets[i];
       show({ k: b.name, v: b.ms ? formatDuration(b.ms) : "Nothing read", sub: b.ms ? detail(b) : "" });
     };
-    // The dashed line: the average day under daily bars, the average month under monthly ones.
-    const daily = p.unit !== "year";
-    const lineMs = avg ? avg.perDay * (daily ? 1 : DAYS_PER_MONTH) : 0;
-    const line = lineMs > 0 && { ms: lineMs, label: daily ? `average day ${formatDuration(lineMs)}` : `average month ${formatHoursShort(lineMs)}` };
     const week = p.unit === "week";
-    chart = v1.barChart(buckets, { height: week ? 126 : 110, values: week ? formatDuration : false, aria: `Reading time, ${p.title}. Tap a bar for its details.`, onPick: pick, line });
+    chart = v1.barChart(buckets, { height: week ? 126 : 110, values: week ? formatDuration : false, aria: `Reading time, ${p.title}. Tap a bar for its details.`, onPick: pick });
   }
   const swipeOn = chart || vEl;
   let touch = null;
@@ -278,7 +250,7 @@ function totalsPanel({ rows, days, day, first, avg, rerender, detail }) {
     touch = null;
     if (Math.abs(dx) > 50 && Math.abs(dx) > 2 * Math.abs(dy)) step(dx > 0 ? -1 : 1);
   });
-  const node = h("section", { class: "st-hero st-hero--v2" }, h("div", { class: "st-hero__head" }, kEl, nav), vEl, subEl, cmpEl, chart);
+  const node = h("section", { class: "st-hero st-hero--v2" }, h("div", { class: "st-hero__head" }, kEl, nav), vEl, subEl, chart);
   return { node, p };
 }
 
@@ -310,10 +282,8 @@ export function renderOverall2(content, scope) {
     content.append(h("p", { class: "st-empty" }, "Nothing read yet. Your reading time shows up here once you start."));
     return;
   }
-  const avg = averageOf(days, first, day);
-
   // 1. How much, in this period — and in which books.
-  const { node, p } = totalsPanel({ rows, days, day, first, avg, rerender, detail: (b) => v1.shelfDetail(rows, b.from, b.to) });
+  const { node, p } = totalsPanel({ rows, days, day, first, rerender, detail: (b) => v1.shelfDetail(rows, b.from, b.to) });
   content.append(node);
   const ranked = v1.perShelf(rows, p.from, p.to);
   if (ranked.length) {
@@ -323,8 +293,8 @@ export function renderOverall2(content, scope) {
     content.append(h("section", { class: "st-section" }, v1.label("Books", more), list));
   }
 
-  // 2. How much, on average.
-  content.append(averagePanel(days, first, day, avg, rerender));
+  // 2. How you usually read — on its own, set against nothing above.
+  content.append(averagePanel(days, first, day));
 
   // The rest: your reading days (each opens above), pace and bests.
   content.append(h("div", { class: "st-divider" }, h("span", null, `Since ${formatDay(first, day)}`)));
@@ -376,10 +346,9 @@ export function renderBook2(content, scope) {
     content.append(h("p", { class: "st-note" }, `${v1.plural(m.pos.behind, "earlier chapter")} still unread — not counted in the time left.`));
 
   // 1. How much of it, in a given period. 2. How much of it, on average.
-  const avg = averageOf(days, first, day);
-  const { node } = totalsPanel({ rows, days, day, first, avg, rerender, detail: v1.workDetail });
+  const { node } = totalsPanel({ rows, days, day, first, rerender, detail: v1.workDetail });
   content.append(h("section", { class: "st-section" }, v1.label("Reading time"), periodTabs(rerender), node));
-  content.append(averagePanel(days, first, day, avg, rerender));
+  content.append(averagePanel(days, first, day));
   content.append(dayPicker(days, day, first, (k) => v1.workDetail(days.get(k)), rerender));
 
   const read = scope.books.reduce((n, b) => n + wordsRead(b), 0);

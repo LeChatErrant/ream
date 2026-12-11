@@ -2638,10 +2638,16 @@ html { -webkit-tap-highlight-color: transparent; }
 .st-bars__labels > span.is-picked::after { content: ""; display: block; width: 4px; height: 4px; margin: 3px auto 0; border-radius: 50%; background: var(--text-primary); }
 .st-bars__stub.is-future { height: 0; border-top: 2px dotted var(--track); background: none; }
 /* Stats v2: the average's five windows, and the day the heatmap opens */
-.st-tabs--5 { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: 0; }
-.st-tabs--5 .st-tab { height: 30px; font-size: 12.5px; }
-.st-tab:disabled { opacity: 0.4; cursor: default; }
-.st-avgpanel .st-tiles { margin-top: 12px; }
+.st-avg__v { font: 600 30px/1.1 var(--font-ui); color: var(--text-primary); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.st-avg__unit { font-size: 15px; font-weight: 400; letter-spacing: 0; color: var(--text-muted2); }
+.st-avg__sub { margin-top: 6px; font: 400 12.5px/1.45 var(--font-ui); color: var(--text-muted2); }
+.st-avg__facts { margin-top: 14px; }
+.st-selectwrap { position: relative; display: inline-flex; align-items: center; }
+.st-selectwrap::after { content: ""; position: absolute; right: 2px; top: 50%; width: 5px; height: 5px; margin-top: -4px; border: solid var(--text-muted2); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); pointer-events: none; }
+.st-select { appearance: none; -webkit-appearance: none; margin: -8px 0; padding: 8px 14px 8px 8px; border: 0; border-radius: 8px; background: none; color: var(--text-muted); font: 400 12px var(--font-ui); text-align: right; cursor: pointer; }
+.st-select:hover { color: var(--text-primary); }
+.st-select:focus-visible { outline: 2px solid var(--text-muted); outline-offset: 1px; }
+.st-select option { background: var(--page); color: var(--text-primary); }
 .st-hero--v2 { scroll-margin-top: 64px; }
 .st-divider { display: flex; align-items: center; gap: 12px; margin: 38px 0 -6px; font: 400 11px var(--font-ui); color: var(--text-muted2); }
 .st-divider::before, .st-divider::after { content: ""; flex: 1; height: 1px; background: var(--border-2f); }
