@@ -52,8 +52,9 @@
   --scroll-thumb: #33374a;
   --shadow: rgba(0, 0, 0, 0.4);
   --sheet-scrim: rgba(0, 0, 0, 0.55);
-  /* Proofreading: blue = to review, green = accepted; diff ink and Soul Sea
-     changes (gain / loss / evolve). */
+  /* Proofreading: blue = to review; done (accepted) recedes to the theme's own
+     slate (--proof-done*, built from the neutrals below so every theme follows);
+     diff ink and Soul Sea changes (gain / loss / evolve). */
   --proof: #8fb3ff;
   --proof-ink: #b9cdf7;
   --proof-soft: rgba(143, 179, 255, 0.14);
@@ -61,6 +62,10 @@
   --proof-faint: rgba(143, 179, 255, 0.1);
   --proof-deep: #3e5a8a;
   --proof-knob: #dbe6ff;
+  --proof-done: var(--text-muted);
+  --proof-done-ink: var(--text-secondary);
+  --proof-done-soft: var(--pill);
+  --proof-done-soft-2: var(--dashed);
   --ok: #7fb7a4;
   --ok-soft: rgba(127, 183, 164, 0.14);
   --ok-soft-2: rgba(127, 183, 164, 0.2);
@@ -2168,8 +2173,8 @@ html { -webkit-tap-highlight-color: transparent; }
 .proof-pill:hover { background: var(--proof-soft-2); }
 .proof-pill[hidden] { display: none; }
 .proof-pill--clear { background: transparent; color: var(--text-dim); }
-.proof-pill--done { background: var(--ok-soft); color: var(--ok); }
-.proof-pill--done:hover { background: var(--ok-soft-2); }
+.proof-pill--done { background: var(--proof-done-soft); color: var(--proof-done); }
+.proof-pill--done:hover { background: var(--proof-done-soft-2); color: var(--proof-done-ink); }
 
 .proof-head { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .proof-kind, .proof-conf, .proof-src {
@@ -2219,7 +2224,7 @@ html { -webkit-tap-highlight-color: transparent; }
   background: var(--track);
 }
 .proof-panel__seg { flex: 1 1 0; min-width: 4px; }
-.proof-panel__seg.is-accepted { background: var(--ok); }
+.proof-panel__seg.is-accepted { background: var(--proof-done); }
 .proof-panel__seg.is-discarded { background: var(--line-stronger); }
 .proof-panel__seg.is-pending { background: var(--proof); }
 .proof-panel__legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 11px; font: 400 12.5px var(--font-ui); color: var(--text-dim); }
@@ -2227,7 +2232,7 @@ html { -webkit-tap-highlight-color: transparent; }
 .proof-panel__key b { font-weight: 600; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .proof-panel__key.is-zero { opacity: 0.55; }
 .proof-panel__dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
-.is-accepted > .proof-panel__dot { background: var(--ok); }
+.is-accepted > .proof-panel__dot { background: var(--proof-done); }
 .is-discarded > .proof-panel__dot { background: var(--line-stronger); }
 .is-pending > .proof-panel__dot { background: var(--proof); }
 .proof-panel__lead { margin: 0 0 20px; font: 400 14px/1.55 var(--font-ui); color: var(--text-muted); }
@@ -2298,7 +2303,7 @@ html { -webkit-tap-highlight-color: transparent; }
   flex: none;
 }
 .proof-status--pending { color: var(--proof-ink); background: var(--proof-soft); }
-.proof-status--accepted { color: var(--ok); background: var(--ok-soft); }
+.proof-status--accepted { color: var(--proof-done-ink); background: var(--proof-done-soft); }
 .proof-status--discarded { color: var(--text-dim); background: var(--pill); }
 .proof-list__summary { margin: 0 0 14px; font: 400 13px var(--font-ui); color: var(--text-muted2); }
 .proof-list__next { margin-bottom: 14px; }

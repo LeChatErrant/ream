@@ -16,7 +16,7 @@
 // always one tap away.
 //
 // What was accepted stays findable: the chapter's and the whole book's
-// corrections lists, and an optional sage underline on every applied fix
+// corrections lists, and an optional slate underline on every applied fix
 // (tap it to see what it changed, or undo it).
 //
 // Suggestions are matched by the fingerprint of the paragraph text they were
@@ -107,7 +107,7 @@ export function proofState() {
 export const onProofChange = (fn) => listeners.add(fn);
 
 // Accepted corrections read like the rest of the text unless this is on: then
-// each one is underlined (sage green, where the marks to review are blue) and can be
+// each one is underlined (slate grey, where the marks to review are blue) and can be
 // tapped to see what it changed — or to undo it.
 export const proofShowApplied = () => showApplied;
 export function setProofShowApplied(on) {
@@ -556,7 +556,7 @@ function injectStyle(doc) {
   // Colours as "r, g, b" variables: the reading theme's stylesheet
   // (lib/reader-prefs.js) sets darker ones for paper; these are the dark page's.
   const P = "var(--ream-proof, 143, 179, 255)";
-  const OK = "var(--ream-ok, 127, 183, 164)";
+  const OK = "var(--ream-done, 154, 162, 174)"; // applied fixes: quiet slate
   const DEL = "var(--ream-del, 217, 112, 102)";
   s.textContent = `
     .proof-mark { background: rgba(${P}, 0.12); border-bottom: 1.5px dotted rgba(${P}, 0.85); border-radius: 2px; cursor: pointer; }
@@ -991,7 +991,7 @@ const PANEL_ICON = {
   file: '<svg viewBox="0 0 24 24" width="26" height="26"><path d="M13.5 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9l-5.5-5.5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M13.5 3.5V9H19M8.5 13.5h4M8.5 16.5h7" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   chevron: '<svg viewBox="0 0 24 24" width="16" height="16"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   pen: '<svg viewBox="0 0 24 24" width="18" height="18"><path d="M4.5 19.5h4L18.6 9.4a2.1 2.1 0 0 0-3-3L5.5 16.5v3z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M14 8l3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
-  underline: '<svg viewBox="0 0 24 24" width="18" height="18"><path d="M7.5 4.5V11a4.5 4.5 0 0 0 9 0V4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M5.5 19.5h13" fill="none" style="stroke: var(--ok)" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  underline: '<svg viewBox="0 0 24 24" width="18" height="18"><path d="M7.5 4.5V11a4.5 4.5 0 0 0 9 0V4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M5.5 19.5h13" fill="none" style="stroke: var(--proof-done)" stroke-width="1.8" stroke-linecap="round"/></svg>',
 };
 export const PROOF_ICON = PANEL_ICON;
 const icon = (name, cls) => h("span", { class: cls, "aria-hidden": "true", html: PANEL_ICON[name] });

@@ -199,9 +199,10 @@ export const LIGHT = Object.freeze({
   lead: "#6b6f78",
   goText: "#ffffff",
   pdfPage: "#fdfcf9",
-  // Proofreading marks in the text ("r, g, b"): to review, accepted, removed.
+  // Proofreading marks in the text ("r, g, b"): to review, applied (a quiet
+  // slate, not a colour), removed.
   proof: "61, 99, 194",
-  ok: "47, 125, 98",
+  done: "93, 97, 107",
   del: "176, 58, 45",
 });
 
@@ -223,7 +224,7 @@ export const SEPIA = Object.freeze({
   goText: "#fbf5ea",
   pdfPage: "#f7eedf",
   proof: "58, 93, 158",
-  ok: "46, 117, 88",
+  done: "107, 91, 71",
   del: "163, 59, 43",
 });
 
@@ -424,7 +425,7 @@ function colorCss(c) {
     `.chapter-end .vol-boundary__back:hover { color: ${c.heading} !important; }`,
     `.chapter-end .vol-boundary__go, .chapter-end .vol-boundary__go:hover { background: ${c.link} !important; color: ${c.goText} !important; }`,
     // Proofreading marks (src/proof.js) — the dark page's read fine on black.
-    ...(c.proof ? [`:root { --ream-proof: ${c.proof}; --ream-ok: ${c.ok}; --ream-del: ${c.del}; }`] : []),
+    ...(c.proof ? [`:root { --ream-proof: ${c.proof}; --ream-done: ${c.done}; --ream-del: ${c.del}; }`] : []),
   ];
 }
 

@@ -245,7 +245,7 @@ describe("reader prefs: themes", () => {
 
   it("paper themes darken the proofreading marks; black keeps the dark page's", () => {
     expect(css({ theme: "light" })).toContain(`--ream-proof: ${PALETTES.light.proof};`);
-    expect(css({ theme: "sepia" })).toContain(`--ream-ok: ${PALETTES.sepia.ok};`);
+    expect(css({ theme: "sepia" })).toContain(`--ream-done: ${PALETTES.sepia.done};`);
     expect(css({ theme: "black" })).not.toContain("--ream-proof");
   });
 
