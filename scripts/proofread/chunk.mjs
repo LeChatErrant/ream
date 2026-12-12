@@ -2,6 +2,8 @@
 // proofread/chunks/<slug>-NN.txt, ~WORDS words each, whole chapters only.
 // The automatic fixes are pre-applied so the agents don't re-report them, but
 // paragraph numbers stay those of the original file ([n]).
+// --book=<slug> cuts one book; --chapters=2759,2883-3000 cuts only those chapters
+// (for a book that grew), numbering the new chunks after the ones already there.
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { WORK } from './lib.mjs'
@@ -9,6 +11,16 @@ import { loadFindings } from './apply.mjs'
 
 const WORDS = +(process.argv.find((a) => a.startsWith('--words='))?.slice(8) ?? 28000)
 const only = process.argv.find((a) => a.startsWith('--book='))?.slice(7)
+const wanted = process.argv
+  .find((a) => a.startsWith('--chapters='))
+  ?.slice(11)
+  .split(',')
+  .map((r) => r.split('-').map(Number))
+const inWanted = (title) => {
+  const n = +title.match(/^Chapter\W*(\d+)/i)?.[1]
+  return wanted.some(([a, b = a]) => n >= a && n <= b)
+}
+const existing = await readdir(path.join(WORK, 'chunks')).catch(() => [])
 
 const auto = (await loadFindings()).filter((f) => f.source === 'auto')
 const dir = path.join(WORK, 'books')
@@ -21,7 +33,9 @@ for (const file of (await readdir(dir)).sort((a, b) => a.localeCompare(b, 'en', 
   const mine = auto.filter((f) => f.book === book.slug)
   let part = []
   let words = 0
-  let n = 0
+  let n = wanted
+    ? Math.max(0, ...existing.map((f) => f.match(new RegExp(`^${book.slug}-(\\d+)\\.txt$`))?.[1] ?? 0).map(Number))
+    : 0
   const flush = async () => {
     if (!part.length) return
     const name = `${book.slug}-${String(++n).padStart(2, '0')}`
@@ -31,7 +45,7 @@ for (const file of (await readdir(dir)).sort((a, b) => a.localeCompare(b, 'en', 
     words = 0
   }
   for (const c of book.chapters) {
-    if (!c.isChapter) continue
+    if (!c.isChapter || (wanted && !inWanted(c.title))) continue
     const fixes = mine.filter((f) => f.href === c.href)
     const title = fixes.find((f) => f.op === 'title')?.replacement ?? c.title
     const lines = [`\n### ${c.href} | ${title}`]
@@ -50,5 +64,9 @@ for (const file of (await readdir(dir)).sort((a, b) => a.localeCompare(b, 'en', 
   }
   await flush()
 }
-await writeFile(path.join(WORK, 'chunks', 'manifest.json'), JSON.stringify(manifest, null, 1))
+// Keep the manifest entries of chunks this run didn't cut.
+const before = JSON.parse(await readFile(path.join(WORK, 'chunks', 'manifest.json'), 'utf8').catch(() => '[]'))
+const cut = new Set(manifest.map((m) => m.chunk))
+const all = [...before.filter((m) => !cut.has(m.chunk)), ...manifest]
+await writeFile(path.join(WORK, 'chunks', 'manifest.json'), JSON.stringify(all, null, 1))
 console.log(`${manifest.length} chunks`, Object.entries(Object.groupBy(manifest, (m) => m.book)).map(([b, v]) => `${b.slice(13)}:${v.length}`).join(' '))
