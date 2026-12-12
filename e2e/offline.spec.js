@@ -137,4 +137,24 @@ test.describe("updates", () => {
     // The library is intact after the update.
     await expect(page.locator(".continue-card")).toContainText("The Lamplighter");
   });
+
+  test("a dismissed update comes back from 'Check for updates'", async ({ page }) => {
+    await installed(page);
+
+    swSuffix = "next version";
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update()));
+    await expect(page.locator("#update-banner-text")).toHaveText("A new version is ready.");
+    await page.locator("#update-dismiss").click();
+    await expect(page.locator("#update-banner")).toBeHidden();
+
+    // The footer check finds the waiting version and offers Reload again.
+    await page.locator("#check-update").click();
+    await expect(page.locator("#update-banner")).toBeVisible();
+    await expect(page.locator("#update-banner-text")).toHaveText("A new version is ready.");
+    await expect(page.locator("#update-status")).not.toHaveText(/up to date/);
+
+    await Promise.all([page.waitForEvent("load"), page.locator("#update-reload").click()]);
+    await expect(page.locator("#library")).toBeVisible();
+    await expect(page.locator("#update-banner")).toBeHidden();
+  });
 });

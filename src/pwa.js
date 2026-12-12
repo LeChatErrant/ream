@@ -164,8 +164,10 @@ export async function checkForUpdatesManually() {
       setUpdateStatus(msg, "ok");
       setTimeout(() => { if (el.updateStatus?.textContent === msg) setUpdateStatus(""); }, 4000);
     } else {
-      // An update is on its way — the banner takes over from here.
+      // An update is on its way or already waiting — bring the banner back
+      // (it may have been dismissed earlier) so Reload is one tap away.
       setUpdateStatus("");
+      showUpdateBanner({ installing: !swRegistration.waiting });
     }
   } catch {
     setUpdateStatus("Couldn't check — try again", "err");
