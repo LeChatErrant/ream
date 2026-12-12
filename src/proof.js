@@ -15,6 +15,10 @@
 // accepted fixes either (the Soul Sea included), so the uncorrected text is
 // always one tap away.
 //
+// Corrections can also be made right in the text: select some, tap Correct,
+// type the fix (correctSelection) — saved as an accepted correction of its own,
+// in the same file (one is started if there's none yet).
+//
 // What was accepted stays findable: the chapter's and the whole book's
 // corrections lists, and an optional slate underline on every applied fix
 // (tap it to see what it changed, or undo it).
@@ -102,6 +106,7 @@ export function proofState() {
     chapterTotal: shown.length,
     fileDate: pkg?.createdAt || null,
     toExport: unexported(),
+    ownTotal: (pkg?.findings || []).filter((f) => f.source === OWN).length,
   };
 }
 export const onProofChange = (fn) => listeners.add(fn);
@@ -163,7 +168,13 @@ export async function importProofreading(file) {
   if (data.format === PACKAGE_FORMAT) {
     const merged = { ...(pkg?.decisions || {}) };
     for (const [id, d] of Object.entries(incoming)) merged[id] = newer(merged[id], d);
-    pkg = { ...data, decisions: merged };
+    // Corrections made while reading stay, even when the incoming file (the dev
+    // tool's, made before they reached it) doesn't have them yet.
+    const ids = new Set(data.findings.map((f) => f.id));
+    const own = (pkg?.findings || []).filter((f) => f.source === "reader" && !ids.has(f.id));
+    const books = { ...(data.books || {}) };
+    for (const f of own) if (!(f.book in books) && pkg.books?.[f.book]) books[f.book] = pkg.books[f.book];
+    pkg = { ...data, books, findings: [...data.findings, ...own], decisions: merged };
     indexPackage();
     await kvSet(PKG_KEY, pkg);
     setProofEnabled(true);
@@ -484,18 +495,22 @@ function bookCounts(key) {
  */
 export async function proofChapter(contents, lib, href) {
   const doc = contents?.document;
-  if (!enabled || !doc?.body || !href) return;
-  // Snapshot the story paragraphs now, before other hooks append their own.
+  if (!doc?.body || !href) return;
+  // Snapshot the story paragraphs now, before other hooks append their own —
+  // and their fingerprints as the epub has them, for corrections made here.
   const paras = [...doc.body.querySelectorAll("p")];
+  const keys = paras.map((p) => textKey(p.textContent));
   const heading = doc.body.querySelector("h1, h2, h3");
   await proofReady;
-  if (!enabled || !pkg || chapters.has(doc) || !doc.defaultView) return;
+  // Every chapter is known, even with proofreading off or no file yet, so a
+  // selection can always become a correction; off, nothing is drawn.
+  if (chapters.has(doc) || !doc.defaultView) return;
 
   // Same file name in every volume ("page-12.html"): the fingerprints decide.
   const candidates = (byFile.get(href.split("/").pop()) || []).filter(
     (f) => f.href === href || f.href.endsWith("/" + href) || href.endsWith("/" + f.href)
   );
-  const base = pkg.decisions || {};
+  const base = pkg?.decisions || {};
 
   // Match first, change after: applying a fix alters the paragraph's fingerprint.
   const blocks = new Map();
@@ -513,7 +528,7 @@ export async function proofChapter(contents, lib, href) {
     if (matched[0]) learnBook(lib, matched[0].book);
   }
 
-  const c = { doc, paras, heading, headingText: heading?.textContent ?? "", findings: [], base, joins: new Map(), blocks, shown: true };
+  const c = { doc, paras, keys, lib, href, heading, headingText: heading?.textContent ?? "", findings: [], base, joins: new Map(), blocks, shown: enabled };
   chapters.set(doc, c);
   const gone = () => chapters.delete(doc) && notify();
   doc.defaultView.addEventListener("pagehide", gone);
@@ -523,6 +538,7 @@ export async function proofChapter(contents, lib, href) {
   for (const f of matched) {
     const v = withDecision(f, decisionOf(f.id, base));
     c.findings.push(v);
+    if (!c.shown) continue;
     if (v.status === "accepted") applyFix(c, v);
     else if (v.status === "pending") mark(c, v);
     else anchorOriginal(c, v);
@@ -547,6 +563,243 @@ export async function proofChapter(contents, lib, href) {
 async function saveDecision(f, status, extra) {
   local.decisions[f.id] = { status, ...extra, at: new Date().toISOString(), from: "reader" };
   await kvSet(LOCAL_KEY, local);
+}
+
+// ---- corrections made while reading -----------------------------------------
+// Select some text, tap Correct, type the fix: it becomes a correction like the
+// file's — an accepted "replace" of that paragraph, by `source: "reader"` — so
+// it shows, lists, exports, backs up and undoes like any other. Without a file
+// yet, one is started for it. Like every correction it changes only what's
+// drawn, never the stored book, and it's matched by the paragraph's fingerprint.
+
+const OWN = "reader";
+
+/** The correction a text node of paragraph `p` is drawn inside (a mark or a fix), or null. */
+function holderOf(node, p) {
+  for (let n = node.parentElement; n && n !== p; n = n.parentElement) if (n.dataset.proof || n.classList.contains("proof-done")) return n;
+  return null;
+}
+const findingOf = (c, node) => {
+  const id = node?.dataset.proof || node?.dataset.proofRef;
+  return id ? c.findings.find((f) => f.id === id) || null : null;
+};
+
+/**
+ * Turn the selected `range` of a chapter into a correction: opens the sheet to
+ * type it — or, when the text already carries a correction, that one's sheet.
+ * Synchronous, so the sheet's text box can take focus (and the phone's
+ * keyboard come up) within the tap. Returns a reason when it can't, else null.
+ */
+export function correctSelection(doc, range) {
+  const c = chapters.get(doc);
+  if (!c || !doc.defaultView) return "This chapter is still loading — try again in a moment";
+  const elOf = (n) => (n?.nodeType === 1 ? n : n?.parentElement);
+  const inStory = (n) => {
+    const p = elOf(n)?.closest("p");
+    return p && c.paras.includes(p) ? p : null;
+  };
+  const p = inStory(range.startContainer) || inStory(range.endContainer);
+  if (!p) return "Only the chapter's paragraphs can be corrected";
+
+  // Clamp the selection to that paragraph; text picked beyond it means two paragraphs.
+  const whole = doc.createRange();
+  whole.selectNodeContents(p);
+  const beyond = (a, b) => {
+    const r = doc.createRange();
+    r.setStart(...a);
+    r.setEnd(...b);
+    return r.toString().trim() !== "";
+  };
+  const pStart = [p, 0];
+  const pEnd = [p, p.childNodes.length];
+  const selStart = [range.startContainer, range.startOffset];
+  const selEnd = [range.endContainer, range.endOffset];
+  const startBefore = whole.comparePoint(...selStart) < 0;
+  const endAfter = whole.comparePoint(...selEnd) > 0;
+  if ((startBefore && beyond(selStart, pStart)) || (endAfter && beyond(pEnd, selEnd))) return "Select text within one paragraph";
+
+  // A paragraph taken as a whole by a correction (split, removed, joined…): that one.
+  const held = (p.dataset.proof || p.querySelector(".proof-split")) && findingOf(c, p);
+  if (held) {
+    openSheet(c, held);
+    return null;
+  }
+
+  // The paragraph's text, node by node, each with what correction holds it.
+  const nodes = [];
+  let text = "";
+  const walker = doc.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    nodes.push({ n, at: text.length, end: text.length + n.data.length, holder: holderOf(n, p) });
+    text += n.data;
+  }
+  const offsetOf = ([node, off]) => {
+    const r = doc.createRange();
+    r.setStart(p, 0);
+    r.setEnd(node, off);
+    return r.toString().length;
+  };
+  let start = startBefore ? 0 : offsetOf(selStart);
+  let end = endAfter ? text.length : offsetOf(selEnd);
+  while (start < end && /\s/.test(text[start])) start++;
+  while (end > start && /\s/.test(text[end - 1])) end--;
+  if (start >= end) return null;
+
+  // Text already corrected (or suggested): open that correction instead.
+  const over = nodes.find((x) => x.holder && x.at < end && x.end > start);
+  if (over) {
+    const f = findingOf(c, over.holder);
+    if (f) openSheet(c, f);
+    return f ? null : "That text is already being corrected";
+  }
+
+  // The correction finds its text by its first occurrence in the paragraph: take
+  // in words around the selection until it's the only one (never another
+  // correction's text).
+  const T = text.replace(/\u00a0/g, " ");
+  const free = (i) => i >= 0 && i < T.length && !nodes.find((x) => x.at <= i && i < x.end)?.holder;
+  const space = (i) => /\s/.test(T[i]);
+  let lo = start;
+  let hi = end;
+  // One more word to the left / right (with the spaces before it).
+  const left = () => {
+    while (free(lo - 1) && space(lo - 1)) lo--;
+    while (free(lo - 1) && !space(lo - 1)) lo--;
+  };
+  const right = () => {
+    while (free(hi) && space(hi)) hi++;
+    while (free(hi) && !space(hi)) hi++;
+  };
+  for (let turn = 0; T.indexOf(T.slice(lo, hi)) !== lo; turn++) {
+    const canL = free(lo - 1);
+    const canR = free(hi);
+    if (!canL && !canR) return "That text comes up more than once here — select a little more around it";
+    if ((turn % 2 === 0 && canL) || !canR) left();
+    else right();
+  }
+  openCorrectSheet(c, { para: c.paras.indexOf(p), text, start, end, lo, hi, free });
+  return null;
+}
+
+/** Save a correction typed in the reader (`typed` replacing text[start, end)), and show it. */
+async function addOwnCorrection(c, sel, typed) {
+  let { start, end, lo, hi } = sel;
+  const { text, para } = sel;
+  // Removing a word: take one of the spaces around it too.
+  if (!typed.trim()) {
+    typed = "";
+    if (/\s/.test(text[start - 1] ?? "") && /\s/.test(text[end] ?? "") && sel.free(end)) hi = Math.max(hi, ++end);
+  }
+  const original = text.slice(lo, hi);
+  const replacement = text.slice(lo, start) + typed + text.slice(end, hi);
+  if (original === replacement) return null;
+
+  const fresh = !pkg;
+  const was = pkg;
+  const key = bookKeyFor(c.lib) || slugify(c.lib?.fileName || c.lib?.title) || "book";
+  const books = { ...(pkg?.books || {}) };
+  if (!(key in books) && c.lib?.title) books[key] = c.lib.title;
+  const f = {
+    id: `${OWN}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+    book: key,
+    href: c.href,
+    op: "replace",
+    kind: "reader",
+    source: OWN,
+    note: "",
+    original,
+    replacement,
+    para,
+    check: { [para]: c.keys[para] },
+  };
+  pkg = fresh
+    ? { format: PACKAGE_FORMAT, version: 1, createdAt: new Date().toISOString(), books, findings: [f], decisions: {} }
+    : { ...pkg, books, findings: [...pkg.findings, f] };
+  try {
+    await kvSet(PKG_KEY, pkg);
+    await saveDecision(f, "accepted", {});
+  } catch (e) {
+    pkg = was;
+    delete local.decisions[f.id];
+    throw e;
+  }
+  indexPackage();
+  if (c.lib) learnBook(c.lib, key);
+  const v = withDecision(f, decisionOf(f.id, pkg.decisions));
+  c.findings.push(v);
+  // Off, the book reads as the epub has it — a correction just made should show.
+  if (!enabled) setProofEnabled(true);
+  else applyFix(c, v);
+  notify();
+  return v;
+}
+
+/** The sheet where a selection's correction is typed. */
+function openCorrectSheet(c, sel) {
+  const root = sheetEl();
+  const card = root.querySelector(".proof-card");
+  const picked = sel.text.slice(sel.start, sel.end);
+  const CTX = 90;
+  const before = (sel.start > CTX ? "…" : "") + sel.text.slice(Math.max(0, sel.start - CTX), sel.start);
+  const after = sel.text.slice(sel.end, sel.end + CTX) + (sel.end + CTX < sel.text.length ? "…" : "");
+  const preview = h("div", { class: "proof-correct__preview" });
+  const box = h("textarea", { class: "name-input proof-edit proof-correct__input", rows: 2, "aria-label": "Corrected text", spellcheck: "true" });
+  box.value = picked;
+  const error = h("p", { class: "proof-error", hidden: true }, "Couldn't save the correction on this device.");
+  const saveBtn = h("button", { class: "pill-btn proof-accept", type: "button" }, "Save correction");
+  // The selection lit in its sentence; once typed, the change itself.
+  const draw = () => {
+    const typed = box.value;
+    preview.replaceChildren(
+      typed === picked ? h("p", { class: "proof-diff" }, before, h("mark", { class: "proof-picked" }, picked), after) : diffView(before + picked + after, before + typed + after)
+    );
+    saveBtn.disabled = typed === picked;
+  };
+  box.addEventListener("input", draw);
+  draw();
+
+  let busy = false;
+  const save = async () => {
+    if (busy || box.value === picked) return;
+    busy = true;
+    try {
+      await addOwnCorrection(c, sel, box.value);
+    } catch (_) {
+      error.hidden = false;
+      busy = false;
+      return;
+    }
+    closeOverlay();
+  };
+  saveBtn.onclick = save;
+
+  card.replaceChildren(
+    h("div", { class: "proof-head" }, h("span", { class: "proof-kind" }, KIND_LABEL.reader)),
+    preview,
+    box,
+    error,
+    h(
+      "div",
+      { class: "proof-actions" },
+      saveBtn,
+      h("button", { class: "text-btn proof-later", type: "button", onclick: () => closeOverlay() }, "Cancel")
+    )
+  );
+  const onKey = (e) => {
+    if (e.key === "Escape") closeOverlay();
+    else if (e.key === "Enter" && e.target === box && !e.shiftKey) save();
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  root.hidden = false;
+  document.addEventListener("keydown", onKey, true);
+  armOverlay(() => {
+    root.hidden = true;
+    document.removeEventListener("keydown", onKey, true);
+  });
+  box.focus();
+  box.select();
 }
 
 function injectStyle(doc) {
@@ -1059,6 +1312,7 @@ function panelContent(act, repaint) {
           { class: "proof-panel__lead" },
           "Import the file made by the review tool to see its suggested corrections marked in the text — accept, edit or discard them as you read."
         ),
+        h("p", { class: "proof-panel__lead proof-panel__lead--quiet" }, "Or select any text while reading and tap Correct to fix it yourself."),
         h("button", { class: "pill-btn proof-panel__primary", type: "button", onclick: now(act.importFile) }, "Import proofreading file…")
       ),
     ];
@@ -1311,7 +1565,7 @@ function sheetEl() {
   return sheet;
 }
 
-const SOURCE_LABEL = { auto: "automatic", claude: "claude", manual: "real text" };
+const SOURCE_LABEL = { auto: "automatic", claude: "claude", manual: "real text", reader: "you" };
 
 const STATUS_LABEL = { pending: "To review", accepted: "Accepted", discarded: "Discarded" };
 
@@ -1332,6 +1586,7 @@ const KIND_LABEL = {
   title: "Chapter title",
   name: "Name",
   rewrite: "Rewritten chapter",
+  reader: "Your correction",
 };
 
 /** original/replacement with only the changed middle highlighted. */
@@ -1417,7 +1672,7 @@ function openSheet(c, f) {
       h("span", { class: "proof-src" }, SOURCE_LABEL[f.source] || "claude"),
       h("span", { class: `proof-status proof-status--${f.status}` }, STATUS_LABEL[f.status])
     ),
-    h("p", { class: "proof-note" }, f.note),
+    f.note ? h("p", { class: "proof-note" }, f.note) : null,
     body,
     editBox,
     error,

@@ -148,6 +148,8 @@ test.describe("series", () => {
     await expect(page.locator("#suggest-title")).toHaveText("These 3 books look like one series");
     await expect(page.locator("#suggest-body")).toContainText("3 books share the same title and author");
     await page.locator("#suggest-group").click();
+    // The loose volumes linger a beat before they fold into one series tile.
+    await expect(tiles(page)).toHaveCount(1);
     await expect(tile(page, "Ember Saga").locator(".tile__meta")).toHaveText("3 volumes");
   });
 

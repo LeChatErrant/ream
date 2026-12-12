@@ -38,7 +38,7 @@ import { scrollReaderMark } from "./brand.js";
 import {
   proofChapter, proofState, onProofChange, setProofEnabled, openCorrections, openBookCorrections,
   importProofreading, exportProofreading, removePackage, openProofPanel, PROOF_ICON, pickAndImport, canPickFiles,
-  prepareExport, exportVia,
+  prepareExport, exportVia, correctSelection,
 } from "./proof.js";
 import { showConfirmSheet } from "./sheets.js";
 import { soulSeaFor, openSoulSea, soulSeaBadge } from "./soulsea.js";
@@ -124,8 +124,9 @@ function showReaderError(err) {
 }
 
 export function destroyRendition() {
-  // The chip belongs to this rendition's chapter: drop it (and its state) too.
+  // The chips belong to this rendition's chapter: drop them (and their state) too.
   hideResumeChip();
+  if (correctChip) showCorrectChip(false);
   releaseWakeLock();
   endSession();
   unmountReaderPrefs();
@@ -496,6 +497,7 @@ export async function renderReader(lib, startHref = null, atHref = null) {
   rendition.hooks.content.register(evenOutTypeSizes);
   // Before the chapter-end card, so it snapshots only the story's paragraphs.
   if (!isPdf) rendition.hooks.content.register((contents) => proofChapter(contents, currentBook, spineHref(contents)));
+  if (!isPdf) rendition.hooks.content.register(watchSelection);
   rendition.hooks.content.register(prepareChrome);
   rendition.hooks.content.register(injectChapterNav);
   rendition.hooks.content.register(forwardChapterKeys);
@@ -1333,6 +1335,61 @@ const proofNav = {
   missing: () => toast("That correction doesn't fit this copy's text"),
 };
 
+// Correcting a selection: while some of a chapter's text is selected, a chip at
+// the bottom offers to correct it — proof.js opens the sheet to type the fix and
+// keeps it as a correction of its own. It sits at the bottom, clear of the
+// phone's own selection menu (shown by the selection).
+let correctChip = null;
+let picked = null; // { doc, range }: the selection the chip would correct
+let chipTimer = null;
+function watchSelection(contents) {
+  const doc = contents?.document;
+  if (!doc) return;
+  doc.addEventListener("selectionchange", () => {
+    const sel = doc.getSelection();
+    if (sel?.rangeCount && !sel.isCollapsed && sel.toString().trim()) {
+      picked = { doc, range: sel.getRangeAt(0).cloneRange() };
+      showCorrectChip(true);
+    } else if (picked?.doc === doc) {
+      // Not at once: a tap on the chip may clear the selection just before its click.
+      clearTimeout(chipTimer);
+      chipTimer = setTimeout(() => showCorrectChip(false), 400);
+    }
+  });
+}
+function showCorrectChip(on) {
+  clearTimeout(chipTimer);
+  const wrap = document.getElementById("viewer-wrap");
+  if (!correctChip) {
+    correctChip = h(
+      "button",
+      {
+        class: "correct-chip",
+        type: "button",
+        hidden: true,
+        // Keep the selection (and focus) where they are until the tap lands.
+        onpointerdown: (e) => e.preventDefault(),
+        onmousedown: (e) => e.preventDefault(),
+        onclick: correctPicked,
+      },
+      h("span", { class: "correct-chip__icon", "aria-hidden": "true", html: PROOF_ICON.pen }),
+      "Correct"
+    );
+    wrap.append(correctChip);
+  }
+  correctChip.hidden = !on;
+  wrap.classList.toggle("is-correcting", on);
+  if (!on) picked = null;
+}
+function correctPicked() {
+  const p = picked;
+  showCorrectChip(false);
+  if (!p?.doc.defaultView) return;
+  p.doc.getSelection()?.removeAllRanges();
+  const why = correctSelection(p.doc, p.range);
+  if (why) toast(why);
+}
+
 // Re-draw the chapter(s) on screen after the proofreading source changes.
 function remarkChapters() {
   for (const c of rendition?.getContents?.() || []) proofChapter(c, currentBook, spineHref(c));
@@ -1418,7 +1475,9 @@ function openProofMenu() {
         "Remove proofreading?",
         s.toExport
           ? `${s.toExport} decision${s.toExport > 1 ? "s haven't" : " hasn't"} been exported yet and will be lost.`
-          : "The proofreading file and this device's decisions are removed. Your books are not touched.",
+          : s.ownTotal
+            ? `The proofreading file, this device's decisions and your ${s.ownTotal === 1 ? "own correction are" : `${s.ownTotal} own corrections are`} removed. Your books are not touched.`
+            : "The proofreading file and this device's decisions are removed. Your books are not touched.",
         "Remove"
       );
       if (!ok) return;

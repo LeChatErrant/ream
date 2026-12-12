@@ -78,7 +78,7 @@ export async function mergeDecisions(incoming) {
   const known = new Set((await loadFindings()).map((f) => f.id))
   const file = path.join(WORK, 'decisions.json')
   const current = await loadDecisions()
-  const stats = { added: 0, updated: 0, older: 0, unknown: 0 }
+  const stats = { added: 0, updated: 0, older: 0, unknown: 0, corrections: await mergeReaderFindings(incoming.findings, known) }
   for (const [id, d] of Object.entries(incoming.decisions)) {
     if (!known.has(id)) {
       stats.unknown++
@@ -99,6 +99,36 @@ export async function mergeDecisions(incoming) {
   await writeFile(file + '.tmp', JSON.stringify(current, null, 1))
   await rename(file + '.tmp', file)
   return stats
+}
+
+/**
+ * Corrections typed in the reader (select some text, Correct) travel as findings
+ * of their own, `source: 'reader'`. Those for a book and paragraph this tool has
+ * (same text, by fingerprint) are kept in findings/reader/reader.json, so their
+ * decisions merge and they go into the next package like any other finding.
+ * Adds their ids to `known`; returns how many were new.
+ */
+async function mergeReaderFindings(findings, known) {
+  const own = (Array.isArray(findings) ? findings : []).filter((f) => f?.source === 'reader' && f.op === 'replace' && f.id && !known.has(f.id))
+  if (!own.length) return 0
+  const file = path.join(WORK, 'findings', 'reader', 'reader.json')
+  const kept = JSON.parse(await readFile(file, 'utf8').catch(() => '[]'))
+  let n = 0
+  for (const f of own) {
+    const c = await book(f.book)
+      .then((b) => b.chapters.find((c) => c.href === f.href || c.href.endsWith('/' + f.href) || f.href.endsWith('/' + c.href)))
+      .catch(() => null)
+    const para = c?.paras[f.para]
+    if (para === undefined || textKey(para) !== f.check?.[f.para]) continue
+    kept.push({ id: f.id, book: f.book, href: c.href, para: f.para, op: 'replace', kind: f.kind || 'reader', source: 'reader', note: f.note || '', original: f.original, replacement: f.replacement })
+    known.add(f.id)
+    n++
+  }
+  if (!n) return 0
+  await mkdir(path.dirname(file), { recursive: true })
+  await writeFile(file + '.tmp', JSON.stringify(kept, null, 1))
+  await rename(file + '.tmp', file)
+  return n
 }
 
 /**
@@ -128,7 +158,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     console.log(`${path.relative(process.cwd(), file)} — ${pkg.findings.length} findings (${pending} pending)`)
   } else if (cmd === 'merge' && arg) {
     const s = await mergeDecisions(JSON.parse(await readFile(arg, 'utf8')))
-    console.log(`Merged: ${s.added} new, ${s.updated} updated, ${s.older} kept (newer here), ${s.unknown} unknown${s.requoted ? `, ${s.requoted} edited replacements switched to straight quotes` : ''}`)
+    console.log(`Merged: ${s.added} new, ${s.updated} updated, ${s.older} kept (newer here), ${s.unknown} unknown${s.corrections ? `, ${s.corrections} corrections typed in the reader` : ''}${s.requoted ? `, ${s.requoted} edited replacements switched to straight quotes` : ''}`)
   } else {
     console.log('usage: sync.mjs package | sync.mjs merge <ream-proofreading….json>')
     process.exitCode = 1

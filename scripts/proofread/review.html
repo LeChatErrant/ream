@@ -274,6 +274,7 @@
           <option value="">Any source</option>
           <option value="auto">Automatic</option>
           <option value="claude">Claude</option>
+          <option value="reader">Typed in the reader</option>
         </select>
       </div>
       <div class="progress">
@@ -402,7 +403,7 @@
           <div class="where">${esc(f.volume)} · ${esc(f.chapter)}${range}</div>
           <div class="chips">
             <span class="chip kind">${esc(f.kind)}</span>
-            <span class="chip">${f.source === 'auto' ? 'automatic' : 'claude'}</span>
+            <span class="chip">${f.source === 'auto' ? 'automatic' : f.source === 'reader' ? 'reader' : 'claude'}</span>
             ${f.confidence ? `<span class="chip">${esc(f.confidence)} confidence</span>` : ''}
             <span class="chip status-${status(f)}">${status(f)}${d?.choice === 'other' ? ' (other copy)' : ''}${d?.replacement != null ? ' (edited)' : ''}</span>
           </div>
@@ -529,7 +530,7 @@
           r = { ok: false, error: String(err) }
         }
         if (!r.ok) return alert(`Couldn't merge ${file.name}:\n${r.error}`)
-        alert(`Merged ${file.name}: ${r.added} new decisions, ${r.updated} updated, ${r.older} kept (newer here)${r.unknown ? `, ${r.unknown} unknown` : ''}.`)
+        alert(`Merged ${file.name}: ${r.added} new decisions, ${r.updated} updated, ${r.older} kept (newer here)${r.unknown ? `, ${r.unknown} unknown` : ''}${r.corrections ? `, ${r.corrections} corrections typed in the reader` : ''}.`)
         await load()
       }
       for (const id of ['#f-book', '#f-kind', '#f-status', '#f-source']) $(id).onchange = () => refilter(false)
