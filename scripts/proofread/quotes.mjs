@@ -6,8 +6,17 @@
 // steers clear of text other findings already rewrite: a quote inside another
 // finding's original is left to that finding, whose replacement gets the same
 // straight quotes here (only while it's still undecided).
+//
+// Then curly quotes: the books' house style is straight ' and ", but vols 5 and
+// 8–12 carry ‘ ’ “ ” from their sources (often mixed in one line: “Why?").
+// One finding per paragraph turns each into the straight quote of the SAME kind
+// (‘ ’ → ', “ ” „ → ") — never single into double — in
+// proofread/findings/curly/<slug>.json, ids hashed from the text so they stay put.
+// It also steers clear of the opening words a paragraph break is anchored on
+// (breaks.mjs), paragraphs deleted or joined away, and chapters replaced whole.
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { textKey } from '../../src/lib/proof-key.js'
 import { WORK, straightQuotes } from './lib.mjs'
 import { loadDecisions, loadFindings } from './apply.mjs'
 
@@ -51,22 +60,36 @@ const applyEdits = (text, edits) => {
 /** Straight quotes in someone else's replacement text. */
 export const straighten = (t) => applyEdits(t, quoteEdits(t))
 
-export async function quoteFindings(book, others) {
+const CURLY = /[‘’“”„]/g
+
+/** The edits that straighten curly quotes, keeping single vs double: [{ s, e, to }]. */
+export function curlyEdits(text) {
+  return [...text.matchAll(CURLY)].map((m) => ({ s: m.index, e: m.index + 1, to: /[‘’]/.test(m[0]) ? "'" : '"' }))
+}
+
+const GUILLEMETS = { test: (p) => /[«»]/.test(p), edits: quoteEdits, note: 'French quotes « » instead of "' }
+const CURLIES = { test: (p) => /[‘’“”„]/.test(p), edits: curlyEdits, note: 'Curly quotes ‘ ’ “ ” instead of straight \' "' }
+
+export async function quoteFindings(book, others, kind = GUILLEMETS) {
   const out = []
   let seq = 0
   for (const c of book.chapters) {
     if (!c.isChapter) continue
     c.paras.forEach((p, pi) => {
-      if (!GUILLEMET.test(p)) return
-      GUILLEMET.lastIndex = 0
+      if (!kind.test(p)) return
+      const mine = others.get(`${c.href}|${pi}`) ?? []
+      // Gone from the book (deleted, or joined into the paragraph before): nothing to fix.
+      if (kind === CURLIES && mine.some((f) => f.gone)) return
       // Text other findings of this paragraph rewrite: leave the quotes in there to them.
       const busy = []
-      for (const f of others.get(`${c.href}|${pi}`) ?? []) {
-        if (f.op !== 'replace') continue
-        for (let at = p.indexOf(f.original); at >= 0 && f.original; at = p.indexOf(f.original, at + 1)) busy.push([at, at + f.original.length])
+      for (const f of mine) {
+        // A paragraph break is found again by its opening words — don't change them.
+        const spans = f.op === 'split-para' ? (f.breaks ?? []) : f.op === 'replace' ? [f.original] : []
+        for (const t of spans)
+          for (let at = p.indexOf(t); at >= 0 && t; at = p.indexOf(t, at + 1)) busy.push([at, at + t.length])
       }
       const inBusy = (s, e) => busy.some(([a, b]) => s < b && e > a)
-      const edits = quoteEdits(p).filter((x) => !inBusy(x.s, x.e))
+      const edits = kind.edits(p).filter((x) => !inBusy(x.s, x.e))
       // One finding per run of edits that no busy range interrupts.
       const groups = []
       for (const x of edits) {
@@ -86,7 +109,10 @@ export async function quoteFindings(book, others) {
         const replacement = straightQuotes(applyEdits(original, g.map((x) => ({ ...x, s: x.s - s, e: x.e - s }))))
         if (replacement === original) continue
         out.push({
-          id: `quotes-${book.slug}-${++seq}`,
+          id:
+            kind === CURLIES
+              ? `curly-${book.slug}-${textKey(`${c.href}|${pi}|${original}`).replace('.', '')}`
+              : `quotes-${book.slug}-${++seq}`,
           book: book.slug,
           source: 'auto',
           href: c.href,
@@ -96,7 +122,7 @@ export async function quoteFindings(book, others) {
           original,
           replacement,
           kind: 'quotes',
-          note: 'French quotes « » instead of "',
+          note: kind.note,
         })
       }
     })
@@ -105,7 +131,9 @@ export async function quoteFindings(book, others) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const all = (await loadFindings()).filter((f) => f.kind !== 'quotes')
+  const decided = await loadDecisions()
+  // Discarded suggestions won't touch the text, so they don't hold it back either.
+  const all = (await loadFindings()).filter((f) => f.kind !== 'quotes' && decided[f.id]?.status !== 'rejected')
   const decisions = await loadDecisions()
   // Undecided suggestions that already touch a «»: give their fix the same straight quotes.
   const claudeDir = path.join(WORK, 'findings', 'claude')
@@ -124,15 +152,28 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   }
 
   const others = Object.groupBy(all.filter((f) => f.para != null), (f) => `${f.book}|${f.href}|${f.para}`)
+  // Paragraphs that leave the book: deleted, joined into the one before, or in a chapter replaced whole.
+  const gone = (key) => ((others[key] ??= []).push({ gone: true }), 0)
+  for (const f of all) {
+    if (f.op === 'delete-paras' || f.op === 'replace-chapter') for (let i = f.para; i <= f.paraEnd; i++) gone(`${f.book}|${f.href}|${i}`)
+    if (f.alsoDelete != null) gone(`${f.book}|${f.href}|${f.alsoDelete}`)
+  }
   const dir = path.join(WORK, 'books')
   const outDir = path.join(WORK, 'findings', 'quotes')
+  const curlyDir = path.join(WORK, 'findings', 'curly')
   await mkdir(outDir, { recursive: true })
+  await mkdir(curlyDir, { recursive: true })
   for (const file of (await readdir(dir)).filter((f) => f.endsWith('.json'))) {
     const book = JSON.parse(await readFile(path.join(dir, file), 'utf8'))
     const mine = new Map(Object.entries(others).filter(([k]) => k.startsWith(`${book.slug}|`)).map(([k, v]) => [k.slice(book.slug.length + 1), v]))
     const found = await quoteFindings(book, mine)
     await writeFile(path.join(outDir, file), JSON.stringify(found, null, 1))
     if (found.length) console.log(`${book.slug}: ${found.length} quote findings in ${new Set(found.map((f) => f.href)).size} chapters`)
+    // Curly quotes go last, leaving alone what the «» findings just took.
+    for (const f of found) (mine.get(`${f.href}|${f.para}`) ?? mine.set(`${f.href}|${f.para}`, []).get(`${f.href}|${f.para}`)).push(f)
+    const curly = await quoteFindings(book, mine, CURLIES)
+    await writeFile(path.join(curlyDir, file), JSON.stringify(curly, null, 1))
+    if (curly.length) console.log(`${book.slug}: ${curly.length} curly-quote findings in ${new Set(curly.map((f) => f.href)).size} chapters`)
   }
   if (restyled) console.log(`${restyled} undecided suggestions switched to straight quotes`)
 }
