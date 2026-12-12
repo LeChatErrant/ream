@@ -23,7 +23,7 @@ import { openBook } from "./reader.js";
 import { go, currentInfo, selectedVolumeId, setSelectedVolumeId, armOverlay, closeOverlay, renderCurrentRoute } from "./router.js";
 import { showActionSheet, showConfirmSheet } from "./sheets.js";
 import { chaptersModel, chapterPreview, previewItemsFor, openChapters } from "./chapters.js";
-import { addVolumeToSeries, addBookToSeries, seriesFor } from "./import.js";
+import { addVolumeToSeries, addBookToSeries, seriesFor, pickReplacementFor } from "./import.js";
 import { paintStatsCard } from "./statsview.js";
 import { statsOn } from "./lib/features.js";
 
@@ -544,6 +544,7 @@ export function openInfoMenu(m, place) {
       ...(seriesFor(m.book).length && !m.book.seriesId
         ? [{ label: "Add to series…", onClick: () => pickSeriesFor(m.book, place) }]
         : []),
+      { label: "Replace file…", now: true, onClick: () => pickReplacementFor(m.book) },
       { label: "Delete book", danger: true, onClick: () => confirmDeleteBook(m.book) },
     ], place);
   }
@@ -803,6 +804,11 @@ function showVolumeSheet(s, book, start, end) {
   const editVolume = () => closeOverlay(() => showEditDetails(infoModel("book", book.id), ["series", s.id]));
   const removeVolume = () => closeOverlay(() => takeOutOfSeries(book));
   const deleteVolume = () => closeOverlay(() => confirmDeleteVolume(book));
+  // The picker opens inside the tap (a closed sheet is no longer a user gesture).
+  const replaceVolume = () => {
+    pickReplacementFor(book);
+    closeOverlay();
+  };
   const markVolume = () =>
     closeOverlay(() => (pct >= 100 ? confirmMarkUnread([book], displayTitle(book)) : markRead([book])));
 
@@ -844,6 +850,7 @@ function showVolumeSheet(s, book, start, end) {
       { class: "vsheet__textactions" },
       h("button", { class: "text-btn", onclick: editVolume }, "Edit details"),
       h("button", { class: "text-btn", onclick: markVolume }, pct >= 100 ? "Mark as unread" : "Mark as read"),
+      h("button", { class: "text-btn", onclick: replaceVolume }, "Replace file…"),
       h("button", { class: "text-btn", onclick: removeVolume }, "Remove from series"),
       h("button", { class: "text-btn text-btn--danger", onclick: deleteVolume }, "Delete")
     )

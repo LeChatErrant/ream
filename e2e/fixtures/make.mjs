@@ -240,7 +240,22 @@ export async function writeFixtures() {
       chapters: Array.from({ length: 30 }, (_, i) => ({ title: `Chapter ${i + 1}` })),
     })
   );
+  // A newer copy of a book: the same three chapter files plus a fourth (Replace file).
+  const fourChapters = Array.from({ length: 4 }, (_, i) => ({ title: `Chapter ${i + 1}` }));
+  w(
+    "basic-longer.epub",
+    await makeEpub({
+      title: "The Lamplighter",
+      cover: true,
+      description: "A quiet test book.",
+      chapters: fourChapters,
+    })
+  );
   w("vol1.epub", await makeEpub({ title: "Ember Saga Vol. 1", author: "Sam Series" }));
+  w(
+    "vol1-longer.epub",
+    await makeEpub({ title: "Ember Saga Vol. 1", author: "Sam Series", chapters: fourChapters })
+  );
   w("vol2.epub", await makeEpub({ title: "Ember Saga Vol. 2", author: "Sam Series" }));
   // Same series, but the author field carries a label (as real epubs sometimes do).
   w("vol3-labelled.epub", await makeEpub({ title: "Ember Saga Vol. 3", author: "Author: Sam Series" }));

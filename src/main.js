@@ -45,7 +45,7 @@ import {
 } from "./library.js";
 import { toggleDrawer, closeDrawer, goChapter, flushReadingPosition, handleReaderKey } from "./reader.js";
 import { mountReadbar } from "./readbar.js";
-import { importFiles, pickFiles, createBook } from "./import.js";
+import { importFiles, pickFiles, createBook, forgetPendingPick } from "./import.js";
 import { mountBrandMarks } from "./brand.js";
 import { ensurePersistentStorage, keepAwake } from "./device.js";
 import { snapshotOnUpdate } from "./backup.js";
@@ -123,6 +123,7 @@ function wireEvents() {
     importFiles(e.target.files);
     e.target.value = "";
   });
+  el.fileInput.addEventListener("cancel", forgetPendingPick);
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {

@@ -231,3 +231,77 @@ test.describe("book", () => {
     await expect(tile(page, "The Lamplighter")).toBeVisible();
   });
 });
+
+// Replace file — a newer copy of the same book (more chapters, fixed text)
+// takes the old one's place: still one book, its read chapters still read.
+test.describe("replace file", () => {
+  test("a series volume takes a longer copy and keeps its read chapters", async ({ page }) => {
+    await emberSaga(page);
+    await tile(page, "Ember Saga").locator(".tile__cover").click();
+    await longPress(page, vrows(page).first());
+    await page.locator("#volume-card .text-btn", { hasText: "Mark as read" }).click();
+    await expect(vrows(page).first()).toContainText("finished");
+
+    await longPress(page, vrows(page).first());
+    const chooser = page.waitForEvent("filechooser");
+    await page.locator("#volume-card .text-btn", { hasText: "Replace file…" }).click();
+    await (await chooser).setFiles(fixture("vol1-longer.epub"));
+    await expect(page.locator("#confirm-title")).toHaveText("Replace the file?");
+    await expect(page.locator("#confirm-body")).toHaveText(
+      "“vol1-longer.epub” has 4 chapters; this book has 3 chapters. Your place and read chapters are kept."
+    );
+    await page.locator("#confirm-ok").click();
+
+    // Chapters 1–3 stay read; the new fourth isn't, so the volume is 75 %, not finished.
+    await expect(vrows(page).first()).toContainText("75 %");
+    await page.goto("./");
+    await expect(tiles(page)).toHaveCount(1);
+    await expect(tile(page, "Ember Saga").locator(".tile__meta")).toHaveText("2 volumes");
+    await tile(page, "Ember Saga").locator(".tile__cover").click();
+    await expect(vrows(page).first()).toContainText("75 %");
+    await expect(vrows(page)).toHaveCount(2);
+  });
+
+  test("a book's menu replaces its file; cancelling keeps the old one", async ({ page }) => {
+    await openApp(page);
+    await importBook(page, "basic.epub", "The Lamplighter");
+    await tile(page, "The Lamplighter").locator(".tile__cover").click();
+    await infoMenu(page, "Mark book as read");
+    await expect(page.locator(".info-actions__continue")).toHaveText("Read again");
+
+    // Cancelled: nothing changes.
+    let chooser = page.waitForEvent("filechooser");
+    await infoMenu(page, "Replace file…");
+    await (await chooser).setFiles(fixture("basic-longer.epub"));
+    await page.locator("#confirm-cancel").click();
+    await expect(page.locator(".info-actions__continue")).toHaveText("Read again");
+
+    chooser = page.waitForEvent("filechooser");
+    await infoMenu(page, "Replace file…");
+    await (await chooser).setFiles(fixture("basic-longer.epub"));
+    await page.locator("#confirm-ok").click();
+    await expect(page.locator(".info-actions__continue")).not.toHaveText("Read again");
+
+    await page.goto("./");
+    await expect(tiles(page)).toHaveCount(1);
+    await expect(tile(page, "The Lamplighter").locator(".tile__meta")).toHaveText("4 chapters");
+    await expect(tile(page, "The Lamplighter").locator(".pbar__fill")).toHaveAttribute(
+      "style",
+      /width:\s*75%/
+    );
+  });
+
+  test("a PDF can't replace an .epub", async ({ page }) => {
+    await openApp(page);
+    await importBook(page, "basic.epub", "The Lamplighter");
+    await tile(page, "The Lamplighter").locator(".tile__cover").click();
+    const chooser = page.waitForEvent("filechooser");
+    await infoMenu(page, "Replace file…");
+    await (await chooser).setFiles(fixture("text.pdf"));
+    await expect(page.locator("#confirm-title")).toHaveText("Can't replace with that file");
+    await page.locator("#confirm-ok").click();
+    await page.goto("./");
+    await expect(tiles(page)).toHaveCount(1);
+    await expect(tile(page, "The Lamplighter").locator(".tile__meta")).toHaveText("3 chapters");
+  });
+});

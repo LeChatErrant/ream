@@ -142,6 +142,96 @@ export async function createBook(buffer, filename, { seriesId = null } = {}) {
 }
 
 // -------------------------------------------------------------------------
+// Replace file — swap a book's .epub / PDF for a newer copy (more chapters,
+// fixed text) while it stays the same book: same id, so its reading progress,
+// stats, series place, detail edits and proofreading link all carry over.
+// Progress is keyed by chapter file (baseHref), so every chapter the new file
+// keeps under the same name keeps its read state. The book's details (title,
+// author, volume number…) are left alone — only what the file holds changes.
+// -------------------------------------------------------------------------
+let pendingReplaceBook = null;
+
+export function pickReplacementFor(book) {
+  pendingReplaceBook = book;
+  pickFiles();
+}
+
+// How many of the book's readable chapters the new list keeps, by file.
+function sharedChapters(oldChapters, newChapters) {
+  const keep = new Set(readableChapters(newChapters || []).map((e) => baseHref(e.href)));
+  return readableChapters(oldChapters || []).filter((e) => keep.has(baseHref(e.href))).length;
+}
+
+export async function replaceBookFile(book, file) {
+  const buffer = await file.arrayBuffer();
+  const pdf = isPdfFile(buffer, file.name);
+  if (pdf !== (book.format === "pdf")) {
+    await showNoticeSheet(
+      "Can't replace with that file",
+      `“${file.name}” is ${pdf ? "a PDF" : "an .epub"}, and this book is ${pdf ? "an .epub" : "a PDF"}. Pick the same kind of file.`
+    );
+    return false;
+  }
+  let parsed;
+  showBusy(`Reading “${file.name}”…`);
+  try {
+    parsed = pdf ? await (await import("./pdf.js")).parsePdf(buffer, file.name) : await parseEpub(buffer, file.name);
+  } catch (err) {
+    console.warn("Could not read replacement", file.name, err);
+    await showNoticeSheet("Can't replace with that file", `“${file.name}”: ${importFailureReason(err)}.`);
+    return false;
+  } finally {
+    hideBusy();
+  }
+
+  const before = chapterCount(book);
+  const after = chapterCount(parsed);
+  const started = !!progressMap[book.id];
+  const shared = sharedChapters(book.chapters, parsed.chapters);
+  const plural = (n) => `${n.toLocaleString()} chapter${n === 1 ? "" : "s"}`;
+  const keeps = !started
+    ? ""
+    : shared
+      ? " Your place and read chapters are kept."
+      : " None of its chapters match this book's, so your read chapters won't carry over.";
+  const ok = await showConfirmSheet(
+    "Replace the file?",
+    `“${file.name}” has ${plural(after)}; this book has ${plural(before)}.${keeps}`,
+    "Replace"
+  );
+  if (!ok) return false;
+
+  book.fileBlob = new Blob([buffer], { type: pdf ? "application/pdf" : "application/epub+zip" });
+  book.fileName = file.name;
+  book.chapters = parsed.chapters;
+  book.spineCount = parsed.spineCount;
+  if (pdf) {
+    book.chaptersVersion = parsed.chaptersVersion;
+    book.pageCount = parsed.pageCount;
+  }
+  if (!book.coverBlob && parsed.coverBlob) book.coverBlob = parsed.coverBlob;
+  // Counted per chapter file of the old copy — recount from the new one.
+  delete book.wordCount;
+  delete book.wordCountVersion;
+  delete book.chapterWords;
+  book.replacedAt = Date.now();
+  await dbPut("books", book);
+  if (coverUrls.has(book.id)) {
+    URL.revokeObjectURL(coverUrls.get(book.id));
+    coverUrls.delete(book.id);
+  }
+
+  // A book finished in the old copy isn't finished if the new one adds chapters.
+  const p = progressMap[book.id];
+  if (p?.finished && readableChapters(book.chapters).some((e) => !p.chapters?.[baseHref(e.href)]?.done)) {
+    const next = { ...p, finished: false, updatedAt: Date.now() };
+    delete next.finishedAt;
+    await putProgress(next);
+  }
+  return true;
+}
+
+// -------------------------------------------------------------------------
 // Import flow — pick .epub / .pdf files, parse and store them, then look for
 // obvious duplicates/series to suggest grouping (never grouping silently).
 // -------------------------------------------------------------------------
@@ -163,6 +253,14 @@ export async function importFiles(fileList) {
   const intoSeriesId = pendingImportSeriesId;
   pendingImportSeriesId = null;
   const all = [...fileList];
+  const replacing = pendingReplaceBook;
+  pendingReplaceBook = null;
+  if (replacing) {
+    const file = all.find(IMPORTABLE);
+    if (!file) return showNoticeSheet("Can't replace with that file", "Ream reads .epub and PDF files.");
+    if (await replaceBookFile(replacing, file)) renderCurrentRoute();
+    return;
+  }
   // A backup .zip picked or dropped on its own, like a book: restore it.
   if (all.length === 1 && !IMPORTABLE(all[0]) && isBackupFile(all[0])) return restoreFromFile(all[0]);
   const files = all.filter(IMPORTABLE);
@@ -312,6 +410,12 @@ export function addVolumeToSeries(seriesId) {
 // -------------------------------------------------------------------------
 export function pickFiles() {
   el.fileInput.click();
+}
+// A closed picker leaves nothing pending: the next plain Import must not land
+// in a series, or replace a book, picked for a file that never came.
+export function forgetPendingPick() {
+  pendingImportSeriesId = null;
+  pendingReplaceBook = null;
 }
 
 // -------------------------------------------------------------------------
