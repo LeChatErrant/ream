@@ -15,9 +15,9 @@
 // accepted fixes either (the Soul Sea included), so the uncorrected text is
 // always one tap away.
 //
-// Corrections can also be made right in the text: select some, tap Correct,
-// type the fix (correctSelection) — saved as an accepted correction of its own,
-// in the same file (one is started if there's none yet).
+// Corrections can also be made right in the text, while it's on: select some,
+// tap the pill's "✎ Correct", type the fix (correctSelection) — saved as an
+// accepted correction of its own, in the same file.
 //
 // What was accepted stays findable: the chapter's and the whole book's
 // corrections lists, and an optional slate underline on every applied fix
@@ -566,10 +566,11 @@ async function saveDecision(f, status, extra) {
 }
 
 // ---- corrections made while reading -----------------------------------------
-// Select some text, tap Correct, type the fix: it becomes a correction like the
-// file's — an accepted "replace" of that paragraph, by `source: "reader"` — so
-// it shows, lists, exports, backs up and undoes like any other. Without a file
-// yet, one is started for it. Like every correction it changes only what's
+// Select some text, tap Correct (the reader offers it while proofreading is
+// on), type the fix: it becomes a correction like the file's — an accepted
+// "replace" of that paragraph, by `source: "reader"` — so it shows, lists,
+// exports, backs up and undoes like any other. (Without a file, one would be
+// started for it.) Like every correction it changes only what's
 // drawn, never the stored book, and it's matched by the paragraph's fingerprint.
 
 const OWN = "reader";
@@ -1312,7 +1313,6 @@ function panelContent(act, repaint) {
           { class: "proof-panel__lead" },
           "Import the file made by the review tool to see its suggested corrections marked in the text — accept, edit or discard them as you read."
         ),
-        h("p", { class: "proof-panel__lead proof-panel__lead--quiet" }, "Or select any text while reading and tap Correct to fix it yourself."),
         h("button", { class: "pill-btn proof-panel__primary", type: "button", onclick: now(act.importFile) }, "Import proofreading file…")
       ),
     ];
@@ -1586,7 +1586,7 @@ const KIND_LABEL = {
   title: "Chapter title",
   name: "Name",
   rewrite: "Rewritten chapter",
-  reader: "Your correction",
+  reader: "Manual correction",
 };
 
 /** original/replacement with only the changed middle highlighted. */

@@ -124,9 +124,9 @@ function showReaderError(err) {
 }
 
 export function destroyRendition() {
-  // The chips belong to this rendition's chapter: drop them (and their state) too.
+  // The chip belongs to this rendition's chapter: drop it (and its state) too.
   hideResumeChip();
-  if (correctChip) showCorrectChip(false);
+  if (picked) setPicked(null);
   releaseWakeLock();
   endSession();
   unmountReaderPrefs();
@@ -1312,7 +1312,10 @@ function mountProofControls() {
     class: "proof-pill",
     type: "button",
     title: "Corrections in this chapter",
-    onclick: () => openCorrections(rendition?.manager?.container, proofNav),
+    // Keep a chapter selection (and focus) where they are until the tap lands.
+    onpointerdown: (e) => e.preventDefault(),
+    onmousedown: (e) => e.preventDefault(),
+    onclick: () => (correcting() ? correctPicked() : openCorrections(rendition?.manager?.container, proofNav)),
   });
   el.btnPrev.parentElement.prepend(proofPill);
   onProofChange(renderProofControls);
@@ -1335,55 +1338,38 @@ const proofNav = {
   missing: () => toast("That correction doesn't fit this copy's text"),
 };
 
-// Correcting a selection: while some of a chapter's text is selected, a chip at
-// the bottom offers to correct it — proof.js opens the sheet to type the fix and
-// keeps it as a correction of its own. It sits at the bottom, clear of the
-// phone's own selection menu (shown by the selection).
-let correctChip = null;
-let picked = null; // { doc, range }: the selection the chip would correct
-let chipTimer = null;
+// Correcting a selection: while Proofreading is on and some of a chapter's
+// text is selected, the top-bar pill reads "✎ Correct" — proof.js then opens the
+// sheet to type the fix and keeps it as a correction of its own. Off, a
+// selection is just a selection.
+let picked = null; // { doc, range }: the selection the pill would correct
+let pickTimer = null;
 function watchSelection(contents) {
   const doc = contents?.document;
   if (!doc) return;
   doc.addEventListener("selectionchange", () => {
     const sel = doc.getSelection();
     if (sel?.rangeCount && !sel.isCollapsed && sel.toString().trim()) {
-      picked = { doc, range: sel.getRangeAt(0).cloneRange() };
-      showCorrectChip(true);
+      setPicked({ doc, range: sel.getRangeAt(0).cloneRange() });
     } else if (picked?.doc === doc) {
-      // Not at once: a tap on the chip may clear the selection just before its click.
-      clearTimeout(chipTimer);
-      chipTimer = setTimeout(() => showCorrectChip(false), 400);
+      // Not at once: a tap on the pill may clear the selection just before its click.
+      clearTimeout(pickTimer);
+      pickTimer = setTimeout(() => setPicked(null), 400);
     }
   });
 }
-function showCorrectChip(on) {
-  clearTimeout(chipTimer);
-  const wrap = document.getElementById("viewer-wrap");
-  if (!correctChip) {
-    correctChip = h(
-      "button",
-      {
-        class: "correct-chip",
-        type: "button",
-        hidden: true,
-        // Keep the selection (and focus) where they are until the tap lands.
-        onpointerdown: (e) => e.preventDefault(),
-        onmousedown: (e) => e.preventDefault(),
-        onclick: correctPicked,
-      },
-      h("span", { class: "correct-chip__icon", "aria-hidden": "true", html: PROOF_ICON.pen }),
-      "Correct"
-    );
-    wrap.append(correctChip);
-  }
-  correctChip.hidden = !on;
-  wrap.classList.toggle("is-correcting", on);
-  if (!on) picked = null;
+function setPicked(p) {
+  clearTimeout(pickTimer);
+  picked = p;
+  renderProofControls();
 }
+const correcting = () => {
+  const s = proofState();
+  return !!picked && s.enabled && s.hasFile;
+};
 function correctPicked() {
   const p = picked;
-  showCorrectChip(false);
+  setPicked(null);
   if (!p?.doc.defaultView) return;
   p.doc.getSelection()?.removeAllRanges();
   const why = correctSelection(p.doc, p.range);
@@ -1476,7 +1462,7 @@ function openProofMenu() {
         s.toExport
           ? `${s.toExport} decision${s.toExport > 1 ? "s haven't" : " hasn't"} been exported yet and will be lost.`
           : s.ownTotal
-            ? `The proofreading file, this device's decisions and your ${s.ownTotal === 1 ? "own correction are" : `${s.ownTotal} own corrections are`} removed. Your books are not touched.`
+            ? `The proofreading file, this device's decisions and ${s.ownTotal === 1 ? "your manual correction are" : `your ${s.ownTotal} manual corrections are`} removed. Your books are not touched.`
             : "The proofreading file and this device's decisions are removed. Your books are not touched.",
         "Remove"
       );
@@ -1522,6 +1508,16 @@ function renderProofControls() {
   // the accepted corrections (the list shows them); a plain ✎ when there are none.
   // Between chapters (old one unloaded, next not matched yet) keep the pill as
   // it was, or it flashes the empty "✎" on every chapter change.
+  // Text selected: the pill offers to correct it.
+  const pick = correcting();
+  proofPill.classList.toggle("proof-pill--correct", pick);
+  if (pick) {
+    proofPill.hidden = false;
+    proofPill.textContent = "✎ Correct";
+    proofPill.classList.remove("proof-pill--clear", "proof-pill--done");
+    proofPill.title = "Correct the selected text";
+    return;
+  }
   if (s.enabled && s.hasFile && !s.chapterLoaded && !proofPill.hidden) return;
   const n = s.chapterPending;
   proofPill.hidden = !(s.enabled && s.hasFile);

@@ -42,10 +42,10 @@ won't share a JSON file ("Permission denied"), so there it lands in Downloads. S
 matched by paragraph fingerprints (`src/lib/proof-key.js`), so separate volumes,
 a grouped series or renamed files all work.
 
-Corrections can also be made while reading: select some text in a chapter, tap
-**Correct** (the chip at the bottom), type the fix. It's saved as an accepted
-finding of its own (`source: "reader"`, `kind: "reader"`) in the same file — one
-is started if none was imported — and exported with it. Merging an export
+Corrections can also be made while reading, with proofreading on: select some
+text in a chapter, tap the top-bar pill (it reads **✎ Correct** meanwhile), type
+the fix. It's saved as an accepted finding of its own (`source: "reader"`,
+`kind: "reader"`) in the same file, and exported with it. Merging an export
 (`sync.mjs merge`, or the review page's Import) keeps those whose paragraph this
 tool has, unchanged, in `proofread/findings/reader/reader.json`, so they go into
 the next package like any other finding.

@@ -1,7 +1,40 @@
-// Correcting the text while reading: select some words, tap Correct, type the
-// fix — it shows in place of the book's text, survives a reload, and is one
-// Proofreading switch away from the original.
+// Correcting the text while reading: with Proofreading on, select some words,
+// tap the pill's "✎ Correct", type the fix — it shows in place of the book's
+// text, survives a reload, and is one Proofreading switch away from the original.
 import { test, expect, openApp, importBook, chapter, startReading, openDrawer } from "./helpers.js";
+
+const pill = (page) => page.locator(".proof-pill");
+
+/** Switch Proofreading on: import a proofreading file (an empty one) from the drawer. */
+async function startProofreading(page) {
+  // The plain file input rather than the browser's own picker (Chrome on a computer).
+  await page.evaluate(() => Object.defineProperty(window, "showOpenFilePicker", { value: undefined }));
+  await openDrawer(page);
+  await page.locator(".proof-row").click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Import proofreading file…" }).click();
+  const file = {
+    format: "ream-proofreading",
+    version: 1,
+    createdAt: new Date().toISOString(),
+    books: {},
+    findings: [],
+    decisions: {},
+  };
+  await (
+    await chooser
+  ).setFiles({
+    name: "ream-proofreading.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(file)),
+  });
+  await expect(pill(page)).toBeVisible();
+  // The phone's drawer stays open over the text: close it (its scrim, beside it).
+  if (await page.locator("#scrim.show").count())
+    await page.locator("#scrim").click({ position: { x: 400, y: 400 } });
+  await expect(page.locator("#scrim.show")).toHaveCount(0);
+  await expect(chapter(page).locator("p").first()).toBeVisible();
+}
 
 /** Select `needle` (its `nth` occurrence) inside the chapter's paragraph `index`, as a reader would. */
 async function select(page, index, needle, nth = 0) {
@@ -30,9 +63,8 @@ async function select(page, index, needle, nth = 0) {
 }
 
 async function correct(page, typed) {
-  const chip = page.locator(".correct-chip");
-  await expect(chip).toBeVisible();
-  await chip.click();
+  await expect(pill(page)).toHaveText("✎ Correct");
+  await pill(page).click();
   const box = page.locator(".proof-correct__input");
   await expect(box).toBeFocused();
   await box.fill(typed);
@@ -45,11 +77,12 @@ test.describe("correcting the text", () => {
     await openApp(page);
     await importBook(page, "basic.epub", "The Lamplighter");
     await startReading(page, "The Lamplighter");
+    await startProofreading(page);
     const p3 = chapter(page).locator("p").nth(2);
     await expect(p3).toContainText("Chapter 1, paragraph 3. The lamplighter walked the long street");
 
     // A word: offered, typed, shown in place.
-    await expect(page.locator(".correct-chip")).toBeHidden();
+    await expect(pill(page)).not.toHaveText("✎ Correct");
     await select(page, 2, "windows");
     await correct(page, "shutters");
     await expect(p3).toContainText("counting the shutters that glowed");
@@ -67,7 +100,7 @@ test.describe("correcting the text", () => {
     await expect(p3).toContainText("walked the street at dusk");
 
     // Listed like any correction, and Proofreading counts them.
-    await expect(page.locator(".proof-pill")).toHaveText("✓ 3");
+    await expect(pill(page)).toHaveText("✓ 3");
 
     // Kept on the device: a reload draws them again.
     await page.reload();
@@ -90,14 +123,24 @@ test.describe("correcting the text", () => {
     await openApp(page);
     await importBook(page, "basic.epub", "The Lamplighter");
     await startReading(page, "The Lamplighter");
+    await startProofreading(page);
     await select(page, 4, "dusk");
     await correct(page, "nightfall");
     await select(page, 4, "nightfall");
-    await page.locator(".correct-chip").click();
+    await pill(page).click();
     // Its own sheet: what it changed, and the way to undo it.
-    await expect(page.locator(".proof-sheet .proof-kind")).toHaveText("Your correction");
+    await expect(page.locator(".proof-sheet .proof-kind")).toHaveText("Manual correction");
     await expect(page.locator(".proof-sheet .proof-diff del")).toHaveText("dusk");
     await page.locator(".proof-sheet .proof-later").click(); // Undo → back to review
     await expect(chapter(page).locator("p").nth(4)).toContainText("at dusk");
+  });
+
+  test("with Proofreading off, a selection is just a selection", async ({ page }) => {
+    await openApp(page);
+    await importBook(page, "basic.epub", "The Lamplighter");
+    await startReading(page, "The Lamplighter");
+    await select(page, 2, "windows");
+    await page.waitForTimeout(500);
+    await expect(pill(page)).toBeHidden();
   });
 });
