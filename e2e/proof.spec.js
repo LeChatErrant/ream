@@ -135,6 +135,33 @@ test.describe("correcting the text", () => {
     await expect(chapter(page).locator("p").nth(4)).toContainText("at dusk");
   });
 
+  test("the pen comes and goes with the selection, at once", async ({ page }) => {
+    await openApp(page);
+    await importBook(page, "basic.epub", "The Lamplighter");
+    await startReading(page, "The Lamplighter");
+    await startProofreading(page);
+    const unselect = () =>
+      chapter(page)
+        .locator("body")
+        .evaluate((b) => b.ownerDocument.getSelection().removeAllRanges());
+    const isPen = () => pill(page).evaluate((n) => n.classList.contains("proof-pill--correct"));
+    await select(page, 2, "windows");
+    await expect(pill(page)).toHaveClass(/proof-pill--correct/);
+    // Unselected: the pill is itself again without waiting.
+    await unselect();
+    await page.waitForTimeout(100);
+    expect(await isPen()).toBe(false);
+
+    // A phone may clear the selection on the tap itself: the press decides.
+    await select(page, 2, "windows");
+    await expect(pill(page)).toHaveClass(/proof-pill--correct/);
+    await pill(page).dispatchEvent("pointerdown", { isPrimary: true });
+    await unselect();
+    await page.waitForTimeout(100);
+    await pill(page).dispatchEvent("click");
+    await expect(page.locator(".proof-correct__input")).toHaveValue("windows");
+  });
+
   test("with Proofreading off, a selection is just a selection", async ({ page }) => {
     await openApp(page);
     await importBook(page, "basic.epub", "The Lamplighter");

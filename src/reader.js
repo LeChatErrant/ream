@@ -1312,10 +1312,10 @@ function mountProofControls() {
     class: "proof-pill",
     type: "button",
     title: "Corrections in this chapter",
-    // Keep a chapter selection (and focus) where they are until the tap lands.
-    onpointerdown: (e) => e.preventDefault(),
+    onpointerdown: pressPill,
     onmousedown: (e) => e.preventDefault(),
-    onclick: () => (correcting() ? correctPicked() : openCorrections(rendition?.manager?.container, proofNav)),
+    onpointercancel: () => (armed = null),
+    onclick: tapPill,
   });
   el.btnPrev.parentElement.prepend(proofPill);
   onProofChange(renderProofControls);
@@ -1343,23 +1343,17 @@ const proofNav = {
 // sheet to type the fix and keeps it as a correction of its own. Off, a
 // selection is just a selection.
 let picked = null; // { doc, range }: the selection the pill would correct
-let pickTimer = null;
+let armed = null; // the selection a press on the pill started on (it may clear before the click)
 function watchSelection(contents) {
   const doc = contents?.document;
   if (!doc) return;
   doc.addEventListener("selectionchange", () => {
     const sel = doc.getSelection();
-    if (sel?.rangeCount && !sel.isCollapsed && sel.toString().trim()) {
-      setPicked({ doc, range: sel.getRangeAt(0).cloneRange() });
-    } else if (picked?.doc === doc) {
-      // Not at once: a tap on the pill may clear the selection just before its click.
-      clearTimeout(pickTimer);
-      pickTimer = setTimeout(() => setPicked(null), 400);
-    }
+    if (sel?.rangeCount && !sel.isCollapsed && sel.toString().trim()) setPicked({ doc, range: sel.getRangeAt(0).cloneRange() });
+    else if (picked?.doc === doc) setPicked(null);
   });
 }
 function setPicked(p) {
-  clearTimeout(pickTimer);
   picked = p;
   renderProofControls();
 }
@@ -1367,10 +1361,21 @@ const correcting = () => {
   const s = proofState();
   return !!picked && s.enabled && s.hasFile;
 };
-function correctPicked() {
-  const p = picked;
+// The pill acts on what it showed when the press began: a phone can clear the
+// selection on the tap itself, just before the click.
+function pressPill(e) {
+  e.preventDefault(); // keep a chapter selection (and focus) where they are
+  armed = correcting() ? picked : null;
+}
+function tapPill() {
+  const p = armed || (correcting() ? picked : null);
+  armed = null;
+  if (p) correctPicked(p);
+  else openCorrections(rendition?.manager?.container, proofNav);
+}
+function correctPicked(p) {
   setPicked(null);
-  if (!p?.doc.defaultView) return;
+  if (!p.doc.defaultView) return;
   p.doc.getSelection()?.removeAllRanges();
   const why = correctSelection(p.doc, p.range);
   if (why) toast(why);
