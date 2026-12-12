@@ -20,8 +20,8 @@ Everything runs locally in the browser — no book ever leaves your device.
   redraws the pages in the reading theme's colours (`src/pdf.js`, `src/lib/pdf.js`)
 - Chapters menu (drawer) — jump to any chapter, current one highlighted
 - **Correct as you read** — with Proofreading on (the drawer's row), select a
-  word or a few in a chapter and the top bar's proofreading pill reads
-  **✎ Correct**; tap it, type the fix, and it shows in place of the book's text
+  word or a few in a chapter and the top bar's proofreading pill turns
+  into a pen; tap it, type the fix, and it shows in place of the book's text
   from then on. It's kept as a correction like the proofreading file's: listed
   with the others, undone from there or by tapping it (with *Underline
   accepted* on), exported and backed up with them — the stored book is never

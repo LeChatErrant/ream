@@ -1339,7 +1339,7 @@ const proofNav = {
 };
 
 // Correcting a selection: while Proofreading is on and some of a chapter's
-// text is selected, the top-bar pill reads "✎ Correct" — proof.js then opens the
+// text is selected, the top-bar pill turns into a pen — proof.js then opens the
 // sheet to type the fix and keeps it as a correction of its own. Off, a
 // selection is just a selection.
 let picked = null; // { doc, range }: the selection the pill would correct
@@ -1512,12 +1512,15 @@ function renderProofControls() {
   const pick = correcting();
   proofPill.classList.toggle("proof-pill--correct", pick);
   if (pick) {
+    // Just the pen: the selection says what it's for.
     proofPill.hidden = false;
-    proofPill.textContent = "✎ Correct";
+    proofPill.innerHTML = PROOF_ICON.pen;
     proofPill.classList.remove("proof-pill--clear", "proof-pill--done");
     proofPill.title = "Correct the selected text";
+    proofPill.setAttribute("aria-label", "Correct the selected text");
     return;
   }
+  proofPill.removeAttribute("aria-label");
   if (s.enabled && s.hasFile && !s.chapterLoaded && !proofPill.hidden) return;
   const n = s.chapterPending;
   proofPill.hidden = !(s.enabled && s.hasFile);

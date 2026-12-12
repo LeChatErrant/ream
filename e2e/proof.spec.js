@@ -1,5 +1,5 @@
 // Correcting the text while reading: with Proofreading on, select some words,
-// tap the pill's "✎ Correct", type the fix — it shows in place of the book's
+// tap the pill (a pen meanwhile), type the fix — it shows in place of the book's
 // text, survives a reload, and is one Proofreading switch away from the original.
 import { test, expect, openApp, importBook, chapter, startReading, openDrawer } from "./helpers.js";
 
@@ -63,7 +63,7 @@ async function select(page, index, needle, nth = 0) {
 }
 
 async function correct(page, typed) {
-  await expect(pill(page)).toHaveText("✎ Correct");
+  await expect(pill(page)).toHaveAccessibleName("Correct the selected text");
   await pill(page).click();
   const box = page.locator(".proof-correct__input");
   await expect(box).toBeFocused();
@@ -82,7 +82,7 @@ test.describe("correcting the text", () => {
     await expect(p3).toContainText("Chapter 1, paragraph 3. The lamplighter walked the long street");
 
     // A word: offered, typed, shown in place.
-    await expect(pill(page)).not.toHaveText("✎ Correct");
+    await expect(pill(page)).not.toHaveClass(/proof-pill--correct/);
     await select(page, 2, "windows");
     await correct(page, "shutters");
     await expect(p3).toContainText("counting the shutters that glowed");

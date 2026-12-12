@@ -16,7 +16,7 @@
 // always one tap away.
 //
 // Corrections can also be made right in the text, while it's on: select some,
-// tap the pill's "✎ Correct", type the fix (correctSelection) — saved as an
+// tap the pill (a pen meanwhile), type the fix (correctSelection) — saved as an
 // accepted correction of its own, in the same file.
 //
 // What was accepted stays findable: the chapter's and the whole book's

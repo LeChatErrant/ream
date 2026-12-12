@@ -2175,8 +2175,9 @@ html { -webkit-tap-highlight-color: transparent; }
 .proof-pill--clear { background: transparent; color: var(--text-dim); }
 .proof-pill--done { background: var(--proof-done-soft); color: var(--proof-done); }
 .proof-pill--done:hover { background: var(--proof-done-soft-2); color: var(--proof-done-ink); }
-/* Text selected: "✎ Correct" (reader.js), the pill at its brightest. */
-.proof-pill--correct { background: var(--proof-soft-2); color: var(--proof-ink); box-shadow: inset 0 0 0 1px var(--proof-deep); }
+/* Text selected: the pill is just a pen (reader.js) — tap it to correct. */
+.proof-pill--correct { display: inline-flex; align-items: center; justify-content: center; width: 28px; padding: 0; }
+.proof-pill--correct svg { width: 16px; height: 16px; }
 
 /* The correction being typed: the selection lit in its sentence, then the change. */
 .proof-correct__preview .proof-diff { margin-bottom: 12px; }
