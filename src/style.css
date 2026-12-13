@@ -2606,9 +2606,7 @@ html { -webkit-tap-highlight-color: transparent; }
 .st-curve__axis { fill: var(--text-dim); font: 400 10px var(--font-ui); }
 .st-curve__area { fill: var(--fill-card); opacity: 0.14; }
 .st-curve__line { fill: none; stroke: var(--text-body); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.st-curve__ahead { stroke-dasharray: 4 4; }
 .st-curve__dot { fill: var(--text-body); }
-.st-curve__end { fill: var(--page); stroke: var(--text-body); stroke-width: 1.5; }
 .st-curve__lbl { fill: var(--text-primary); font: 400 11px var(--font-ui); }
 
 /* Overall: period switch + headline */

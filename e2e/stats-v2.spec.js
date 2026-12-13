@@ -154,6 +154,14 @@ test("stats v2: a day, a week… and the average over a window", async ({ page }
   await page.locator("#info-screen [aria-label='Reading stats']").click();
   await expect(screen.locator(".st-avgpanel")).toBeVisible();
   await expect(screen.getByRole("tab", { name: "Day" })).toBeVisible();
+
+  // Its progress curve stops at today: no dashed line to a finish date.
+  const curve = screen.locator(".st-curve");
+  await expect(curve.locator(".st-curve__dot")).toHaveCount(1);
+  await expect(curve.locator("line:not(.st-curve__grid), .st-curve__end")).toHaveCount(0);
+  await expect(curve).toHaveText(/today/);
+  await expect(curve).not.toContainText("~");
+  await expect(screen.locator(".st-section", { hasText: "Progress" })).not.toContainText("dashed");
 });
 
 test("developer mode: the stats screen ends with the rows it's drawn from", async ({ page }) => {

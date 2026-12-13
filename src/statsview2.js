@@ -345,7 +345,7 @@ export function renderBook2(content, scope) {
     : v1.tile("Time left", formatDuration(m.leftMs), m.finishIn != null ? `${endWord} ~${formatDay(addDays(day, m.finishIn), day)}` : "at your pace");
   content.append(h("div", { class: "st-tiles st-tiles--2" }, leftTile, v1.tile("Time read", formatDuration(t.ms), `since ${formatDay(first, day)}`)));
   const curve = v1.progressCurve(scope, m);
-  if (curve) content.append(h("section", { class: "st-section" }, v1.label("Progress", curve.ahead ? "dashed: at your recent pace" : null), curve.node));
+  if (curve) content.append(h("section", { class: "st-section" }, v1.label("Progress"), curve.node));
   if (m.pos.behind)
     content.append(h("p", { class: "st-note" }, `${v1.plural(m.pos.behind, "earlier chapter")} still unread — not counted in the time left.`));
 

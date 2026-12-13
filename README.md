@@ -153,7 +153,8 @@ Everything runs locally in the browser — no book ever leaves your device.
 - **Reading stats** (beta — off until switched on in Settings → General)
   — per book or series (a card on its info page): time
   left and when you'll be done or caught up at your recent pace, time a week
-  lately, and a progress curve from your first day to the end. Overall (the
+  lately, and a progress curve from your first day to today (no projection
+  ahead — stats never set you a target). Overall (the
   Library's "This week" strip): week / month / year totals you can step back
   through and tap bar by bar, each set against your usual (the average of
   your last full weeks or months), the books read in the period and how far

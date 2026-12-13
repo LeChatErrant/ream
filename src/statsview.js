@@ -424,7 +424,7 @@ function renderBook(content, scope) {
   content.append(h("div", { class: "st-tiles st-tiles--3" }, leftTile, lately, tile("Time read", formatDuration(t.ms), `since ${formatDay(t.first, day)}`)));
 
   const curve = progressCurve(scope, m);
-  if (curve) content.append(h("section", { class: "st-section" }, label("Progress", curve.ahead ? "dashed: at your recent pace" : null), curve.node));
+  if (curve) content.append(h("section", { class: "st-section" }, label("Progress"), curve.node));
   if (m.pos.behind)
     content.append(h("p", { class: "st-note" }, `${plural(m.pos.behind, "earlier chapter")} still unread — not counted in the time left.`));
 
@@ -447,11 +447,11 @@ function renderBook(content, scope) {
 }
 
 // How far through the book / series you were, day by day, from the first day
-// read to today — then dashed to the end at your recent pace. Volumes (or the
+// read to today — no projection ahead, just the road so far. Volumes (or the
 // book) are the unit: each counts as 1, filled by the share of its words read.
 // Worked backwards from where you are today, undoing each day's words, so it
 // ends exactly at your position and whatever was read before tracking (or
-// marked read) shows as the starting height. { node, ahead } or null.
+// marked read) shows as the starting height. { node } or null.
 function progressCurve(scope, m) {
   const { list, cur } = m.pos;
   const day = m.today;
@@ -489,14 +489,6 @@ function progressCurve(scope, m) {
     }
     ys[i] = level();
   }
-  // Ahead: what's left, in the same units, over the days it'll take.
-  let leftUnits = 0;
-  for (let i = cur; i < list.length; i++) {
-    const v = vols.get(list[i].book.id);
-    if (v.w > 0) leftUnits += (list[i].words * (1 - Math.min(1, list[i].frac))) / v.w;
-  }
-  const ahead = m.finishIn != null && m.finishIn <= 730 && leftUnits > 0 ? m.finishIn : null;
-
   const units = scope.books.length;
   const asVolumes = scope.kind === "series" && units > 1;
   const W = Math.round(Math.min(600, Math.max(280, (el.statsScreen?.clientWidth || 375) - 40)));
@@ -505,7 +497,7 @@ function progressCurve(scope, m) {
   const R = 8;
   const T = 10;
   const B = 20;
-  const span = Math.max(7, n + 1 + (ahead || 0));
+  const span = Math.max(7, n + 1);
   const X = (i) => L + (i / span) * (W - L - R);
   const Y = (v) => T + (1 - v / units) * (H - T - B);
   const f1 = (x) => x.toFixed(1);
@@ -538,20 +530,12 @@ function progressCurve(scope, m) {
   months.forEach(([x, name], i) => {
     if (i % every === 0) parts.push(`<text class="st-curve__axis" x="${f1(X(x) + 2)}" y="${H - 4}">${name}</text>`);
   });
-  // The road so far, then ahead.
+  // The road so far.
   const pts = ys.map((v, i) => `${f1(X(i))} ${f1(Y(v))}`);
   parts.push(`<path class="st-curve__area" d="M${pts.join(" L")} L${f1(X(n + 1))} ${f1(Y(0))} L${f1(X(0))} ${f1(Y(0))} Z"/>`);
   parts.push(`<path class="st-curve__line" d="M${pts.join(" L")}"/>`);
   const nowX = X(n + 1);
   const nowY = Y(ys[n + 1]);
-  if (ahead != null) {
-    const endX = X(n + 1 + ahead);
-    const endY = Y(ys[n + 1] + leftUnits);
-    const word = scope.kind === "series" ? "caught up" : "done";
-    parts.push(`<line class="st-curve__line st-curve__ahead" x1="${f1(nowX)}" y1="${f1(nowY)}" x2="${f1(endX)}" y2="${f1(endY)}"/>`);
-    parts.push(`<circle class="st-curve__end" cx="${f1(endX)}" cy="${f1(endY)}" r="3.5"/>`);
-    parts.push(`<text class="st-curve__lbl" x="${f1(endX - 8)}" y="${f1(endY + 4)}" text-anchor="end">${word} ~${formatDay(addDays(day, ahead), day)}</text>`);
-  }
   parts.push(`<circle class="st-curve__dot" cx="${f1(nowX)}" cy="${f1(nowY)}" r="4"/>`);
   // Above-left of today is always clear (the road so far only climbs);
   // right at the top, below-right instead.
@@ -559,8 +543,8 @@ function progressCurve(scope, m) {
   parts.push(`<text class="st-curve__lbl" x="${f1(high ? nowX + 8 : nowX - 8)}" y="${f1(high ? nowY + 15 : nowY - 9)}" text-anchor="${high ? "start" : "end"}">today</text>`);
 
   const node = h("div", { class: "st-curve" });
-  node.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="How far through you were over time${ahead != null ? ", and when you'll reach the end" : ""}">${parts.join("")}</svg>`;
-  return { node, ahead: ahead != null };
+  node.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="How far through you were over time">${parts.join("")}</svg>`;
+  return { node };
 }
 
 // ---- Everything ------------------------------------------------------------------
