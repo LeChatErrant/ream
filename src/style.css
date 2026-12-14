@@ -2594,6 +2594,10 @@ html { -webkit-tap-highlight-color: transparent; }
 .st-bars__stack { width: 100%; display: flex; flex-direction: column; border-radius: 2px 2px 0 0; overflow: hidden; }
 .st-bars__seg { min-height: 1px; background: var(--fill-card); }
 .st-bars__seg.is-current { background: var(--text-body); }
+/* Estimated time (backfilled from progress, stats.js `bf`): the same shade, striped. */
+.st-bars__seg.is-est, .st-estkey__swatch { background: repeating-linear-gradient(135deg, var(--fill-card) 0 2px, transparent 2px 4.5px); }
+.st-estkey { display: flex; align-items: center; gap: 6px; margin-top: 8px; font: 400 10.5px var(--font-ui); color: var(--text-muted2); }
+.st-estkey__swatch { flex: none; width: 10px; height: 10px; border-radius: 2px; box-shadow: inset 0 0 0 1px var(--fill-card); }
 .st-bars__stub { width: 100%; height: 2px; background: var(--track); }
 .st-bars__labels { display: flex; gap: 3px; margin-top: 6px; }
 .st-bars__labels > span { flex: 1; min-width: 0; text-align: center; font: 400 10px var(--font-ui); color: var(--text-dim); white-space: nowrap; overflow: visible; }
@@ -2695,6 +2699,7 @@ button.st-cal__day { cursor: pointer; -webkit-tap-highlight-color: transparent; 
 .st-cal__day.l3 { background: var(--fill-card); }
 .st-cal__day.l4 { background: var(--text-body); }
 .st-cal__day.is-future { background: transparent; }
+.st-cal__day.is-est { background-image: repeating-linear-gradient(135deg, transparent 0 2px, var(--page) 2px 3.5px); }
 .st-cal__legend { display: flex; align-items: center; gap: 4px; margin-top: 10px; font: 400 10.5px var(--font-ui); color: var(--text-muted2); }
 .st-cal__legend .st-cal__day { width: 10px; height: 10px; border-radius: 2px; }
 .st-cal__spacer { margin-right: auto; }

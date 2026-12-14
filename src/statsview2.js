@@ -68,8 +68,8 @@ function averageOf(days, first, day) {
     key = "all";
     w = averageWindow("all", first, day);
   }
-  const ms = v1.sumRange(days, w.from, w.to).ms;
-  return { ...w, key, ms, perDay: ms / w.n, read: v1.daysRead(days, w.from, w.to) };
+  const { ms, est } = v1.sumRange(days, w.from, w.to);
+  return { ...w, key, ms, est, perDay: ms / w.n, read: v1.daysRead(days, w.from, w.to) };
 }
 
 // A rounded duration, for figures that are only ever approximate (an average
@@ -113,7 +113,7 @@ function windowPicker(avg, first, day, onPick) {
 function averagePanel(days, first, day) {
   const avg = averageOf(days, first, day);
   const redraw = () => node.replaceWith(averagePanel(days, first, day));
-  const body = [h("div", { class: "st-avg__v" }, formatDuration(avg.perDay), h("span", { class: "st-avg__unit" }, " a day"))];
+  const body = [h("div", { class: "st-avg__v" }, v1.timeOf(avg.perDay, avg.est), h("span", { class: "st-avg__unit" }, " a day"))];
   if (avg.live) {
     body.push(h("p", { class: "st-note" }, "Today so far. From tomorrow on, it counts whole days, read or not."));
   } else {
@@ -124,7 +124,9 @@ function averagePanel(days, first, day) {
     if (avg.read && avg.read < avg.n) table.append(v1.row("On those days", `${formatDuration(avg.ms / avg.read)} a day`));
     body.push(table);
     const span = avg.n === 1 ? formatDay(avg.from, day) : `${formatDay(avg.from, day)} – ${formatDay(avg.to, day)}`;
-    body.push(h("p", { class: "st-note" }, `${span}. The average counts every day, read or not.`));
+    const since = avg.est > 0 && v1.timedSince(days);
+    const est = since ? ` Days before ${formatDay(since, day)} are estimated from your progress.` : "";
+    body.push(h("p", { class: "st-note" }, `${span}. The average counts every day, read or not.${est}`));
   }
   const node = h("section", { class: "st-section st-avgpanel" }, v1.label("On average", windowPicker(avg, first, day, redraw)), ...body);
   return node;
@@ -207,6 +209,8 @@ function periodSub(days, p, day) {
   }
   if (s.chapters) bits.push(v1.plural(s.chapters, "chapter"));
   if (s.words >= 1) bits.push(`${formatCompactNumber(Math.round(s.words))} words`);
+  const est = v1.estimatedPart(s.ms, s.est);
+  if (est) bits.push(est);
   const out = bits.join(" · ");
   return out.charAt(0).toUpperCase() + out.slice(1);
 }
@@ -216,8 +220,8 @@ function periodSub(days, p, day) {
 function totalsPanel({ rows, days, day, first, rerender, detail }) {
   const p = currentPeriod(day, days);
   const end = p.to < day ? p.to : day;
-  const ms = v1.sumRange(days, p.from, end).ms;
-  const total = { k: p.title, v: ms ? formatDuration(ms) : p.from === day ? "Nothing yet" : "Nothing read", sub: periodSub(days, p, day) };
+  const { ms, est } = v1.sumRange(days, p.from, end);
+  const total = { k: p.title, v: ms ? v1.timeOf(ms, est) : p.from === day ? "Nothing yet" : "Nothing read", sub: periodSub(days, p, day) };
 
   const kEl = h("div", { class: "st-hero__k" });
   const vEl = h("div", { class: "st-hero__v" });
@@ -253,7 +257,8 @@ function totalsPanel({ rows, days, day, first, rerender, detail }) {
     const pick = (i) => {
       if (i == null) return show(total);
       const b = buckets[i];
-      show({ k: b.name, v: b.ms ? formatDuration(b.ms) : "Nothing read", sub: b.ms ? detail(b) : "" });
+      const sub = b.ms ? [detail(b), v1.estimatedPart(b.ms, b.est)].filter(Boolean).join(" · ") : "";
+      show({ k: b.name, v: b.ms ? v1.timeOf(b.ms, b.est) : "Nothing read", sub });
     };
     const week = p.unit === "week";
     chart = v1.barChart(buckets, { height: week ? 126 : 110, values: week ? formatDuration : false, aria: `Reading time, ${p.title}. Tap a bar for its details.`, onPick: pick });
@@ -268,7 +273,8 @@ function totalsPanel({ rows, days, day, first, rerender, detail }) {
     touch = null;
     if (Math.abs(dx) > 50 && Math.abs(dx) > 2 * Math.abs(dy)) step(dx > 0 ? -1 : 1);
   });
-  const node = h("section", { class: "st-hero st-hero--v2" }, h("div", { class: "st-hero__head" }, kEl, nav), vEl, subEl, chart);
+  const key = chart && p.buckets?.some((b) => b.est > 0) ? v1.estimatedKey(v1.timedSince(days), day) : null;
+  const node = h("section", { class: "st-hero st-hero--v2" }, h("div", { class: "st-hero__head" }, kEl, nav), vEl, subEl, chart, key);
   return { node, p };
 }
 
@@ -355,7 +361,8 @@ export function renderBook2(content, scope) {
   content.append(dayPicker(days, day, first, (k) => v1.workDetail(days.get(k)), rerender));
   const read = scope.books.reduce((n, b) => n + wordsRead(b), 0);
   const table = h("div", { class: "info-table st-table" });
-  table.append(v1.row("Time read", formatDuration(t.ms)));
+  const est = v1.sumRange(days, t.first, day).est;
+  table.append(v1.row("Time read", [v1.timeOf(t.ms, est), v1.estimatedPart(t.ms, est)].filter(Boolean).join(" · ")));
   if (read) table.append(v1.row("Words read", formatCompactNumber(read)));
   table.append(v1.row("Pace", m.measured ? `${v1.wpm(m.pace)} words / min` : `≈ ${v1.wpm(m.pace)} words / min · assumed`));
   content.append(h("section", { class: "st-section" }, v1.label("In all"), table, v1.whenYouRead(rows)));

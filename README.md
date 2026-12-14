@@ -160,7 +160,9 @@ Everything runs locally in the browser — no book ever leaves your device.
   you got in each, a reading calendar shaded by your own days, and records.
   Time counts while you scroll or tap and pauses after 3 idle minutes; days
   turn at 4 AM. Reading from before stats existed (Aug 24 – Nov 24, 2026) was
-  backfilled once from your progress (`src/stats.js`, `src/statsview.js`).
+  backfilled once from your progress (`src/stats.js`, `src/statsview.js`);
+  that time is always marked as estimated: striped in the charts and the
+  calendar, "≈" before a total that holds some, and how much of it was.
   **V2** (`src/statsview2.js`, picked in Settings) asks two questions instead:
   how much you read in a given day / week / month / year (‹ › to step back;
   a day is shown hour by hour, and a tapped calendar day opens there), and how

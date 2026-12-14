@@ -52,13 +52,15 @@ function scopeOf(kind, id) {
 }
 const idsOf = (scope) => new Set(scope.books.map((b) => b.id));
 
-// Per-day totals: { ms, words, chapters, sessions }.
+// Per-day totals: { ms, words, chapters, sessions, est }. `est` is the part of
+// `ms` that was estimated, not timed: the backfilled rows (stats.js, `bf`).
 function byDay(rows) {
   const m = new Map();
   for (const r of rows) {
     let d = m.get(r.day);
-    if (!d) m.set(r.day, (d = { ms: 0, words: 0, chapters: 0, sessions: 0 }));
+    if (!d) m.set(r.day, (d = { ms: 0, words: 0, chapters: 0, sessions: 0, est: 0 }));
     d.ms += r.ms;
+    if (r.bf) d.est += r.ms;
     d.words += r.words;
     d.chapters += r.chapters;
     d.sessions += r.sessions || 0;
@@ -66,10 +68,11 @@ function byDay(rows) {
   return m;
 }
 function sumRange(days, from, to) {
-  const out = { ms: 0, words: 0, chapters: 0 };
+  const out = { ms: 0, words: 0, chapters: 0, est: 0 };
   for (const [k, d] of days) {
     if (k < from || k > to) continue;
     out.ms += d.ms;
+    out.est += d.est || 0;
     out.words += d.words;
     out.chapters += d.chapters;
   }
@@ -85,6 +88,29 @@ function totals(days) {
   }
   return t;
 }
+// ---- Estimated time --------------------------------------------------------------
+// Reading from before timing began was backfilled once from progress (stats.js):
+// it's shown with the rest, but always marked — striped in the charts and the
+// calendar, "≈" before a time that holds some, and how much of it in words.
+
+/** The first day timed (byDay's days) — the day after the last estimated one — or null. */
+function timedSince(days) {
+  let last = null;
+  for (const [k, d] of days) if (d.est > 0 && (!last || k > last)) last = k;
+  return last && addDays(last, 1);
+}
+const mostlyEstimated = (s) => s.est > 0 && s.est >= s.ms / 2;
+/** A time, "≈" first when any of it is estimated. */
+const timeOf = (ms, est) => (est > 0 ? "≈ " : "") + formatDuration(ms);
+/** What part of a time was estimated, in words; "" when none was. */
+function estimatedPart(ms, est) {
+  if (!(est > 0)) return "";
+  return est >= ms - MIN_DAY_MS ? "estimated from your progress" : `${formatDuration(est)} of it estimated`;
+}
+// The striped key under a chart or calendar that shows estimated time.
+const estimatedKey = (since, day) =>
+  h("div", { class: "st-estkey" }, h("span", { class: "st-estkey__swatch", "aria-hidden": "true" }), `Estimated from your progress${since ? `, before ${formatDay(since, day)}` : ""}`);
+
 const firstDayOf = (days) => [...days].filter(([, d]) => d.ms > 0).map(([k]) => k).sort()[0] || null;
 // Days of [from, to] read (a minute or more).
 function daysRead(days, from, to) {
@@ -193,7 +219,12 @@ function barChart(buckets, { height = 110, values = false, aria = "", onPick = n
     const kids = [
       values && b.ms >= MIN_DAY_MS ? h("span", { class: "st-bars__val" }, fmt(b.ms)) : null,
       px
-        ? h("div", { class: "st-bars__stack", style: `height:${px}px` }, h("div", { class: "st-bars__seg" + (b.current ? " is-current" : ""), style: "flex:1" }))
+        ? h(
+            "div",
+            { class: "st-bars__stack", style: `height:${px}px` },
+            b.est > 0 ? h("div", { class: "st-bars__seg is-est", style: `flex:${b.est}` }) : null,
+            b.ms - (b.est || 0) > 0 ? h("div", { class: "st-bars__seg" + (b.current ? " is-current" : ""), style: `flex:${b.ms - (b.est || 0)}` }) : null
+          )
         : h("div", { class: "st-bars__stub" + (b.future ? " is-future" : "") }),
     ];
     const lbl = h("span", null, b.label || "");
@@ -204,7 +235,8 @@ function barChart(buckets, { height = 110, values = false, aria = "", onPick = n
       bars.append(col);
       return;
     }
-    const col = h("button", { type: "button", class: "st-bars__col", "aria-label": `${b.name || b.label}: ${b.ms ? formatDuration(b.ms) : "nothing read"}`, "aria-pressed": "false" }, ...kids);
+    const est = estimatedPart(b.ms, b.est);
+    const col = h("button", { type: "button", class: "st-bars__col", "aria-label": `${b.name || b.label}: ${b.ms ? formatDuration(b.ms) : "nothing read"}${est ? `, ${est}` : ""}`, "aria-pressed": "false" }, ...kids);
     col.addEventListener("click", () => {
       picked = picked === i ? null : i;
       chart.classList.toggle("has-pick", picked != null);
@@ -539,8 +571,9 @@ function perShelf(rows, from, to) {
     if (!memo.has(r.bookId)) memo.set(r.bookId, shelfEntry(r.bookId));
     const e = memo.get(r.bookId);
     if (!e) continue;
-    if (!per.has(e.key)) per.set(e.key, { ...e, ms: 0 });
+    if (!per.has(e.key)) per.set(e.key, { ...e, ms: 0, est: 0 });
     per.get(e.key).ms += r.ms;
+    if (r.bf) per.get(e.key).est += r.ms;
   }
   return [...per.values()].sort((a, b) => b.ms - a.ms);
 }
@@ -776,7 +809,7 @@ function bookRow(e, rows, from, to, day) {
     h(
       "span",
       { class: "st-bookrow__text" },
-      h("span", { class: "st-bookrow__line" }, h("span", { class: "st-bookrow__title" }, e.title), h("span", { class: "st-bookrow__time" }, formatDuration(e.ms))),
+      h("span", { class: "st-bookrow__line" }, h("span", { class: "st-bookrow__title" }, e.title), h("span", { class: "st-bookrow__time" }, timeOf(e.ms, e.est))),
       h(
         "span",
         { class: "st-bookrow__track" },
@@ -841,9 +874,11 @@ function heatmapSection(days, day, firstDay, detail, { onPick = null, picked = n
     const d = days.get(k);
     if (!d || d.ms < MIN_DAY_MS) return "nothing read";
     const more = detail(k);
-    return formatDuration(d.ms) + (more ? ` · ${more}` : "");
+    const est = mostlyEstimated(d) ? " · estimated" : "";
+    return timeOf(d.ms, d.est) + (more ? ` · ${more}` : "") + est;
   };
   let sel = null;
+  let anyEst = false;
   const select = (cell, k) => {
     if (sel) sel.classList.remove("is-sel");
     if (sel === cell) {
@@ -871,7 +906,9 @@ function heatmapSection(days, day, firstDay, detail, { onPick = null, picked = n
       grid.append(h("span", { class: "st-cal__day is-future" }));
       continue;
     }
-    const cell = h("button", { type: "button", class: `st-cal__day l${level(d ? d.ms : 0)}${k === day ? " is-today" : ""}`, "aria-label": `${dayName(k, day)}: ${line(k)}` });
+    const est = d && d.ms >= MIN_DAY_MS && mostlyEstimated(d);
+    if (est) anyEst = true;
+    const cell = h("button", { type: "button", class: `st-cal__day l${level(d ? d.ms : 0)}${est ? " is-est" : ""}${k === day ? " is-today" : ""}`, "aria-label": `${dayName(k, day)}: ${line(k)}` });
     cell.addEventListener("click", () => (onPick ? onPick(k) : select(cell, k)));
     grid.append(cell);
     if (k === (onPick ? picked : day)) select(cell, k);
@@ -892,7 +929,8 @@ function heatmapSection(days, day, firstDay, detail, { onPick = null, picked = n
     label(weeksN >= 20 ? "Last 20 weeks" : "Reading days", "shades follow your own days"),
     h("div", { class: "st-cal", style: `--weeks:${weeksN}` }, h("div", { class: "st-cal__body" }, h("div", { class: "st-cal__side" }, h("span", { class: "st-cal__mspacer" }), dows), h("div", null, months, grid))),
     readout,
-    legend
+    legend,
+    anyEst ? estimatedKey(timedSince(days), day) : null
   );
 }
 
@@ -1070,4 +1108,9 @@ export {
   shelfDetail,
   heatmapSection,
   whenYouRead,
+  timedSince,
+  mostlyEstimated,
+  timeOf,
+  estimatedPart,
+  estimatedKey,
 };

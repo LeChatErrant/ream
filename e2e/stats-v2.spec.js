@@ -15,9 +15,11 @@ import {
 
 // 30 min a day for the 40 days before today, 10 min today, as the tracker
 // stores them (src/stats.js): one row per book per reading day (4 AM turn).
-async function seedReading(page) {
+// With `estimated`, the days from that many days back are backfilled rows
+// instead (`bf: 1`, no hours, no sittings), as the one-off backfill made them.
+async function seedReading(page, estimated = Infinity) {
   await page.evaluate(
-    () =>
+    (estimated) =>
       new Promise((resolve, reject) => {
         const req = indexedDB.open("webnovel-reader");
         req.onerror = () => reject(req.error);
@@ -36,7 +38,7 @@ async function seedReading(page) {
               const hours = new Array(24).fill(0);
               hours[21] = ms;
               const day = key(d);
-              tx.objectStore("stats").put({
+              const row = {
                 id: `${day}|${bookId}`,
                 day,
                 bookId,
@@ -47,7 +49,10 @@ async function seedReading(page) {
                 sessions: 1,
                 best: ms,
                 hours,
-              });
+              };
+              if (i >= estimated)
+                Object.assign(row, { bf: 1, paceMs: 0, sessions: 0, best: 0, hours: undefined });
+              tx.objectStore("stats").put(row);
             }
             tx.oncomplete = () => {
               db.close();
@@ -56,9 +61,26 @@ async function seedReading(page) {
             tx.onerror = () => reject(tx.error);
           };
         };
-      })
+      }),
+    Number.isFinite(estimated) ? estimated : 1e9
   );
 }
+
+// The stats version kept with the other settings (kv "ui").
+const storedStats = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const req = indexedDB.open("webnovel-reader");
+        req.onsuccess = () => {
+          const get = req.result.transaction("kv").objectStore("kv").get("ui");
+          get.onsuccess = () => {
+            req.result.close();
+            resolve(get.result?.stats);
+          };
+        };
+      })
+  );
 
 test("stats v2: a day, a week… and the average over a window", async ({ page }) => {
   await openApp(page);
@@ -75,21 +97,7 @@ test("stats v2: a day, a week… and the average over a window", async ({ page }
   await expect(page.getByRole("radio", { name: "Version 1" })).toHaveAttribute("aria-checked", "true");
   await v2.click();
   await expect(v2).toHaveAttribute("aria-checked", "true");
-  const stored = () =>
-    page.evaluate(
-      () =>
-        new Promise((resolve) => {
-          const req = indexedDB.open("webnovel-reader");
-          req.onsuccess = () => {
-            const get = req.result.transaction("kv").objectStore("kv").get("ui");
-            get.onsuccess = () => {
-              req.result.close();
-              resolve(get.result?.stats);
-            };
-          };
-        })
-    );
-  await expect.poll(stored).toBe("v2");
+  await expect.poll(() => storedStats(page)).toBe("v2");
   await page.reload();
   await expect(page.locator("#lib-body .st-strip")).toBeVisible();
   await page.locator("#lib-body .st-strip").click();
@@ -268,4 +276,56 @@ test("developer mode: each reading session is logged, in plain words", async ({ 
   await expect(entry).toHaveCount(1);
   await expect(entry).toHaveText(/^Reading session · \d\d:\d\d → \d\d:\d\d · [45] min$/);
   await expect(day.locator(".st-dev__json")).toContainText('"log": [');
+});
+
+test("stats v2: estimated (backfilled) time is shown, and marked as such", async ({ page }) => {
+  await openApp(page);
+  await importBook(page, "long.epub", "Long Road");
+  await startReading(page, "Long Road");
+  await leaveReader(page);
+  await seedReading(page, 15); // timed for the last 15 days, estimated before
+  await page.locator("#lib-settings").click();
+  await page.getByRole("tab", { name: "General" }).click();
+  await page.getByRole("switch", { name: /Show reading stats/ }).click();
+  await page.getByRole("radio", { name: "Version 2" }).click();
+  await expect.poll(() => storedStats(page)).toBe("v2"); // kept before the reload
+  await page.reload();
+  await page.locator("#lib-body .st-strip").click();
+  const screen = page.locator("#stats-screen");
+  const hero = screen.locator(".st-hero");
+  const key = /^Estimated from your progress, before \w{3} \d+/;
+
+  // This week was all timed: nothing marked.
+  await expect(screen.locator(".st-hero__k")).toHaveText("This week");
+  await expect(screen.locator(".st-hero__v")).not.toContainText("≈");
+  await expect(hero.locator(".st-bars__seg.is-est, .st-estkey")).toHaveCount(0);
+
+  // The year holds both: "≈", how much of it was estimated, striped bars and their key.
+  await screen.getByRole("tab", { name: "Year" }).click();
+  await expect(screen.locator(".st-hero__v")).toHaveText(/^≈ \d/);
+  await expect(screen.locator(".st-hero__sub")).toContainText("13 h of it estimated"); // 26 days × 30 min
+  await expect(hero.locator(".st-bars__seg.is-est").first()).toBeVisible();
+  await expect(hero.locator(".st-estkey")).toHaveText(key);
+
+  // The calendar stripes the estimated days, and a day picked there says so.
+  await expect(screen.locator(".st-cal__day.is-est")).toHaveCount(26);
+  await expect(screen.locator(".st-cal .st-estkey, .st-section .st-estkey").last()).toHaveText(key);
+  await screen.locator(".st-cal__day.is-est").first().click();
+  await expect(screen.getByRole("tab", { name: "Day" })).toHaveAttribute("aria-selected", "true");
+  await expect(screen.locator(".st-hero__v")).toHaveText("≈ 30 min");
+  await expect(screen.locator(".st-hero__sub")).toContainText("estimated from your progress");
+
+  // The average over the whole history says which days it took as estimated.
+  await expect(screen.locator(".st-avgpanel .st-avg__v")).toHaveText("≈ 30 min a day");
+  await expect(screen.locator(".st-avgpanel")).toContainText(
+    /Days before \w{3} \d+ are estimated from your progress/
+  );
+
+  // The book's row and its own page carry the same marks.
+  await screen.getByRole("tab", { name: "Year" }).click();
+  await expect(screen.locator(".st-bookrow__time")).toHaveText(/^≈ /);
+  await screen.locator(".st-bookrow", { hasText: "Long Road" }).click();
+  await expect(screen.locator(".st-section", { hasText: "In all" })).toContainText(
+    "Time read≈ 20 h 10 · 13 h of it estimated"
+  );
 });
