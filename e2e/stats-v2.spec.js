@@ -148,20 +148,20 @@ test("stats v2: a day, a week… and the average over a window", async ({ page }
   await expect(screen.getByRole("tab", { name: "Day" })).toHaveAttribute("aria-selected", "true");
   await expect(screen.locator(".st-hero__v")).toHaveText("30 min");
 
-  // The book's own screen is the second version too.
+  // The book's own screen is the same page, on the book alone: tabs, the
+  // total, the average, its days — and nothing that looks ahead.
   await page.goBack();
   await tile(page, "Long Road").locator(".tile__cover").click();
   await page.locator("#info-screen [aria-label='Reading stats']").click();
-  await expect(screen.locator(".st-avgpanel")).toBeVisible();
-  await expect(screen.getByRole("tab", { name: "Day" })).toBeVisible();
-
-  // Its progress curve stops at today: no dashed line to a finish date.
-  const curve = screen.locator(".st-curve");
-  await expect(curve.locator(".st-curve__dot")).toHaveCount(1);
-  await expect(curve.locator("line:not(.st-curve__grid), .st-curve__end")).toHaveCount(0);
-  await expect(curve).toHaveText(/today/);
-  await expect(curve).not.toContainText("~");
-  await expect(screen.locator(".st-section", { hasText: "Progress" })).not.toContainText("dashed");
+  await expect(screen.getByRole("tab", { name: "Week" })).toHaveAttribute("aria-selected", "true");
+  await expect(screen.locator(".st-hero__k")).toHaveText("This week");
+  await expect(screen.locator(".st-avgpanel .st-avg__v")).toHaveText("30 min a day");
+  await expect(screen.locator(".st-cal")).toBeVisible();
+  const inAll = screen.locator(".st-section", { hasText: "In all" });
+  await expect(inAll).toContainText("Time read20 h 10");
+  await expect(inAll).toContainText("Pace");
+  await expect(screen.locator(".st-curve, .st-tile")).toHaveCount(0);
+  await expect(screen).not.toContainText(/Time left|left|done ~|caught up/);
 });
 
 test("developer mode: the stats screen ends with the rows it's drawn from", async ({ page }) => {

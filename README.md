@@ -153,8 +153,7 @@ Everything runs locally in the browser — no book ever leaves your device.
 - **Reading stats** (beta — off until switched on in Settings → General)
   — per book or series (a card on its info page): time
   left and when you'll be done or caught up at your recent pace, time a week
-  lately, and a progress curve from your first day to today (no projection
-  ahead — stats never set you a target). Overall (the
+  lately, time read. Overall (the
   Library's "This week" strip): week / month / year totals you can step back
   through and tap bar by bar, each set against your usual (the average of
   your last full weeks or months), the books read in the period and how far
@@ -171,7 +170,9 @@ Everything runs locally in the browser — no book ever leaves your device.
   average counts every calendar day up to yesterday, days not read included;
   windows longer than your history are greyed out until it's long enough. The
   two are kept apart: what you read is never set against your average, and
-  there are no records (best week, longest day).
+  there are no records (best week, longest day). A book or series gets the
+  very same page, on its reading alone (plus its time and words read in all)
+  — no time left, finish date or progress curve.
   While the switch is off the screens are hidden but the tracking keeps
   recording, so switching it on shows everything read so far
   (`src/lib/features.js`)

@@ -326,40 +326,32 @@ function moreSection(rows) {
 
 // ---- One book / series -----------------------------------------------------------
 
+// The same page as the whole library's, on this book (series) alone: how much
+// in a period, how much on average, its reading days, and its pace. No time
+// left, no finish date, no curve — what you read, not where you should be.
 export function renderBook2(content, scope) {
   const m = v1.bookModel(scope);
   const { t, today: day, days, rows } = m;
   content.append(v1.bookHeader(scope));
+  const rerender = () => v1.renderStats(scope.kind, scope.id, { keep: true });
+  content.append(periodTabs(rerender));
   if (!t.ms) {
     content.append(h("p", { class: "st-empty" }, "Nothing read yet. Your reading time shows up here once you start."));
     return;
   }
   const first = t.first;
-  const rerender = () => v1.renderStats(scope.kind, scope.id, { keep: true });
 
-  // Where it stands: time left (and when, at your recent pace), time read.
-  const done = m.pos.leftWords <= 0;
-  const endWord = scope.kind === "series" ? "caught up" : "done";
-  const leftTile = done
-    ? v1.tile("Time left", "Done", endWord === "done" ? "finished" : "caught up")
-    : v1.tile("Time left", formatDuration(m.leftMs), m.finishIn != null ? `${endWord} ~${formatDay(addDays(day, m.finishIn), day)}` : "at your pace");
-  content.append(h("div", { class: "st-tiles st-tiles--2" }, leftTile, v1.tile("Time read", formatDuration(t.ms), `since ${formatDay(first, day)}`)));
-  const curve = v1.progressCurve(scope, m);
-  if (curve) content.append(h("section", { class: "st-section" }, v1.label("Progress"), curve.node));
-  if (m.pos.behind)
-    content.append(h("p", { class: "st-note" }, `${v1.plural(m.pos.behind, "earlier chapter")} still unread — not counted in the time left.`));
-
-  // 1. How much of it, in a given period. 2. How much of it, on average.
-  const { node } = totalsPanel({ rows, days, day, first, rerender, detail: v1.workDetail });
-  content.append(h("section", { class: "st-section" }, v1.label("Reading time"), periodTabs(rerender), node));
+  // 1. How much of it, in this period. 2. How much of it, on average.
+  content.append(totalsPanel({ rows, days, day, first, rerender, detail: v1.workDetail }).node);
   content.append(averagePanel(days, first, day));
-  content.append(dayPicker(days, day, first, (k) => v1.workDetail(days.get(k)), rerender));
 
+  // The rest: its reading days (each opens above), what it adds up to, its pace.
+  content.append(h("div", { class: "st-divider" }, h("span", null, `Since ${formatDay(first, day)}`)));
+  content.append(dayPicker(days, day, first, (k) => v1.workDetail(days.get(k)), rerender));
   const read = scope.books.reduce((n, b) => n + wordsRead(b), 0);
-  const all = scope.books.reduce((n, b) => n + (b.wordCount || 0), 0);
   const table = h("div", { class: "info-table st-table" });
-  if (read) table.append(v1.row("Words read", formatCompactNumber(read) + (all ? ` of ${formatCompactNumber(all)}` : "")));
+  table.append(v1.row("Time read", formatDuration(t.ms)));
+  if (read) table.append(v1.row("Words read", formatCompactNumber(read)));
   table.append(v1.row("Pace", m.measured ? `${v1.wpm(m.pace)} words / min` : `≈ ${v1.wpm(m.pace)} words / min · assumed`));
-  table.append(v1.row("Started", formatDay(first, day)));
-  content.append(h("section", { class: "st-section" }, v1.label("Details"), table));
+  content.append(h("section", { class: "st-section" }, v1.label("In all"), table, v1.whenYouRead(rows)));
 }

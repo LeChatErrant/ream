@@ -423,8 +423,6 @@ function renderBook(content, scope) {
       : tile("Last read", formatDay(t.last, day), plural(daysBetween(t.last, day), "day") + " ago");
   content.append(h("div", { class: "st-tiles st-tiles--3" }, leftTile, lately, tile("Time read", formatDuration(t.ms), `since ${formatDay(t.first, day)}`)));
 
-  const curve = progressCurve(scope, m);
-  if (curve) content.append(h("section", { class: "st-section" }, label("Progress"), curve.node));
   if (m.pos.behind)
     content.append(h("p", { class: "st-note" }, `${plural(m.pos.behind, "earlier chapter")} still unread — not counted in the time left.`));
 
@@ -444,107 +442,6 @@ function renderBook(content, scope) {
   table.append(row("Pace", m.measured ? `${wpm(m.pace)} words / min` : `≈ ${wpm(m.pace)} words / min · assumed`));
   table.append(row("Started", formatDay(t.first, day)));
   content.append(h("section", { class: "st-section" }, label("Details"), table));
-}
-
-// How far through the book / series you were, day by day, from the first day
-// read to today — no projection ahead, just the road so far. Volumes (or the
-// book) are the unit: each counts as 1, filled by the share of its words read.
-// Worked backwards from where you are today, undoing each day's words, so it
-// ends exactly at your position and whatever was read before tracking (or
-// marked read) shows as the starting height. { node } or null.
-function progressCurve(scope, m) {
-  const { list, cur } = m.pos;
-  const day = m.today;
-  const first = m.t.first;
-  if (!first || !list.length) return null;
-  const vols = new Map(); // bookId → { w: total words, f: share read now }
-  for (const c of list) {
-    let v = vols.get(c.book.id);
-    if (!v) vols.set(c.book.id, (v = { w: 0, r: 0 }));
-    v.w += c.words;
-    v.r += c.words * Math.min(1, c.frac);
-  }
-  for (const v of vols.values()) v.f = v.w > 0 ? v.r / v.w : 0;
-  const perDay = new Map(); // day → [[bookId, words]]
-  const credited = new Map(); // bookId → words credited in all
-  for (const r of m.rows) {
-    if (!(r.words > 0)) continue;
-    (perDay.get(r.day) || perDay.set(r.day, []).get(r.day)).push([r.bookId, r.words]);
-    credited.set(r.bookId, (credited.get(r.bookId) || 0) + r.words);
-  }
-  // More words credited than you're through (re-reading, a chapter counted
-  // long): share what you are through among those days instead.
-  for (const [id, v] of vols) {
-    const c = credited.get(id) || 0;
-    v.scale = c > v.r && c > 0 ? v.r / c : 1;
-  }
-  const n = daysBetween(first, day); // ys[i]: at the start of day first+i; ys[n+1]: now
-  const ys = new Array(n + 2);
-  const level = () => [...vols.values()].reduce((a, v) => a + v.f, 0);
-  ys[n + 1] = level();
-  for (let i = n; i >= 0; i--) {
-    for (const [id, w] of perDay.get(addDays(first, i)) || []) {
-      const v = vols.get(id);
-      if (v && v.w > 0) v.f = Math.max(0, v.f - (w * v.scale) / v.w);
-    }
-    ys[i] = level();
-  }
-  const units = scope.books.length;
-  const asVolumes = scope.kind === "series" && units > 1;
-  const W = Math.round(Math.min(600, Math.max(280, (el.statsScreen?.clientWidth || 375) - 40)));
-  const H = 180;
-  const L = asVolumes ? 48 : 36;
-  const R = 8;
-  const T = 10;
-  const B = 20;
-  const span = Math.max(7, n + 1);
-  const X = (i) => L + (i / span) * (W - L - R);
-  const Y = (v) => T + (1 - v / units) * (H - T - B);
-  const f1 = (x) => x.toFixed(1);
-
-  const parts = [];
-  // Rows: one line per volume (or 0 / 50 / 100 %), labelled on the left.
-  if (asVolumes) {
-    const step = Math.ceil(units / 4);
-    const lineStep = units <= 40 ? 1 : step;
-    for (let v = 0; v <= units; v += lineStep) parts.push(`<line class="st-curve__grid" x1="${L}" x2="${W - R}" y1="${f1(Y(v))}" y2="${f1(Y(v))}"/>`);
-    for (let v = 1; v <= units; v += step)
-      parts.push(`<text class="st-curve__axis" x="${L - 6}" y="${f1(Y(v - 0.5) + 3)}" text-anchor="end">Vol. ${volumeNumber(scope.series, scope.books[v - 1])}</text>`);
-  } else {
-    // Words, not the chapter % on the header — so no % on the side either.
-    for (const v of [0, 0.5, 1]) parts.push(`<line class="st-curve__grid" x1="${L}" x2="${W - R}" y1="${f1(Y(v * units))}" y2="${f1(Y(v * units))}"/>`);
-    parts.push(`<text class="st-curve__axis" x="${L - 6}" y="${f1(Y(0) + 3)}" text-anchor="end">start</text>`);
-    parts.push(`<text class="st-curve__axis" x="${L - 6}" y="${f1(Y(units) + 3)}" text-anchor="end">end</text>`);
-  }
-  // Month names along the bottom.
-  const d = dayDate(first);
-  const months = d.getDate() <= 10 ? [[0, monthShort(d.getMonth())]] : [];
-  d.setDate(1);
-  for (let i = 0; i < 40; i++) {
-    d.setMonth(d.getMonth() + 1);
-    const x = daysBetween(first, dayKey(d.getTime()));
-    if (x > span) break;
-    months.push([x, monthShort(d.getMonth())]);
-  }
-  const every = Math.ceil(months.length / 7) || 1;
-  months.forEach(([x, name], i) => {
-    if (i % every === 0) parts.push(`<text class="st-curve__axis" x="${f1(X(x) + 2)}" y="${H - 4}">${name}</text>`);
-  });
-  // The road so far.
-  const pts = ys.map((v, i) => `${f1(X(i))} ${f1(Y(v))}`);
-  parts.push(`<path class="st-curve__area" d="M${pts.join(" L")} L${f1(X(n + 1))} ${f1(Y(0))} L${f1(X(0))} ${f1(Y(0))} Z"/>`);
-  parts.push(`<path class="st-curve__line" d="M${pts.join(" L")}"/>`);
-  const nowX = X(n + 1);
-  const nowY = Y(ys[n + 1]);
-  parts.push(`<circle class="st-curve__dot" cx="${f1(nowX)}" cy="${f1(nowY)}" r="4"/>`);
-  // Above-left of today is always clear (the road so far only climbs);
-  // right at the top, below-right instead.
-  const high = nowY < T + 16;
-  parts.push(`<text class="st-curve__lbl" x="${f1(high ? nowX + 8 : nowX - 8)}" y="${f1(high ? nowY + 15 : nowY - 9)}" text-anchor="${high ? "start" : "end"}">today</text>`);
-
-  const node = h("div", { class: "st-curve" });
-  node.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="How far through you were over time">${parts.join("")}</svg>`;
-  return { node };
 }
 
 // ---- Everything ------------------------------------------------------------------
@@ -1155,7 +1052,6 @@ export {
   barChart,
   bookModel,
   bookHeader,
-  progressCurve,
   periodBuckets,
   perShelf,
   bookRow,
