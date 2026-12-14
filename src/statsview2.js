@@ -320,19 +320,25 @@ export function renderOverall2(content, scope) {
   // 2. How you usually read — on its own, set against nothing above.
   content.append(averagePanel(days, first, day));
 
-  // The rest: your reading days (each opens above), pace, and when you read.
+  // The rest: your reading days (each opens above), what it adds up to, your pace.
   content.append(h("div", { class: "st-divider" }, h("span", null, `Since ${formatDay(first, day)}`)));
   content.append(dayPicker(days, day, first, (k) => v1.shelfDetail(rows, k, k), rerender));
-  content.append(moreSection(rows));
+  const pace = trackedPace();
+  content.append(inAll(scope, rows, days, day, pace || paceFor(null), !!pace));
 }
 
-// Pace, and when in the day you read. No bests (longest day, best week…):
-// records are a comparison too, and this screen makes none.
-function moreSection(rows) {
+// What it all adds up to — time and words read since the start — the pace, and
+// when in the day you read. No bests (longest day, best week…): records are a
+// comparison too, and this screen makes none.
+function inAll(scope, rows, days, day, pace, measured) {
+  const t = v1.totals(days);
+  const est = v1.sumRange(days, t.first, day).est;
+  const read = scope.books.reduce((n, b) => n + wordsRead(b), 0);
   const table = h("div", { class: "info-table st-table" });
-  const pace = trackedPace();
-  table.append(v1.row("Pace", pace ? `${v1.wpm(pace)} words / min` : `≈ ${v1.wpm(paceFor(null))} words / min · assumed`));
-  return h("section", { class: "st-section" }, v1.label("Pace"), table, v1.whenYouRead(rows));
+  table.append(v1.row("Time read", [v1.timeOf(t.ms, est), v1.estimatedPart(t.ms, est)].filter(Boolean).join(" · ")));
+  if (read) table.append(v1.row("Words read", formatCompactNumber(read)));
+  table.append(v1.row("Pace", measured ? `${v1.wpm(pace)} words / min` : `≈ ${v1.wpm(pace)} words / min · assumed`));
+  return h("section", { class: "st-section" }, v1.label("In all"), table, v1.whenYouRead(rows));
 }
 
 // ---- One book / series -----------------------------------------------------------
@@ -359,11 +365,5 @@ export function renderBook2(content, scope) {
   // The rest: its reading days (each opens above), what it adds up to, its pace.
   content.append(h("div", { class: "st-divider" }, h("span", null, `Since ${formatDay(first, day)}`)));
   content.append(dayPicker(days, day, first, (k) => v1.workDetail(days.get(k)), rerender));
-  const read = scope.books.reduce((n, b) => n + wordsRead(b), 0);
-  const table = h("div", { class: "info-table st-table" });
-  const est = v1.sumRange(days, t.first, day).est;
-  table.append(v1.row("Time read", [v1.timeOf(t.ms, est), v1.estimatedPart(t.ms, est)].filter(Boolean).join(" · ")));
-  if (read) table.append(v1.row("Words read", formatCompactNumber(read)));
-  table.append(v1.row("Pace", m.measured ? `${v1.wpm(m.pace)} words / min` : `≈ ${v1.wpm(m.pace)} words / min · assumed`));
-  content.append(h("section", { class: "st-section" }, v1.label("In all"), table, v1.whenYouRead(rows)));
+  content.append(inAll(scope, rows, days, day, m.pace, m.measured));
 }

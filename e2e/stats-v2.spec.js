@@ -149,7 +149,10 @@ test("stats v2: a day, a week… and the average over a window", async ({ page }
 
   // No records either: pace and when you read, but no bests.
   await expect(screen).not.toContainText(/Longest|Best week|Best month/);
-  await expect(screen.locator(".st-section", { hasText: "Pace" })).toBeVisible();
+  // What it all adds up to, as on a book's page: time read ever, and the pace.
+  const overallInAll = screen.locator(".st-section", { hasText: "In all" });
+  await expect(overallInAll).toContainText("Time read20 h 10");
+  await expect(overallInAll).toContainText("Pace");
 
   // A day tapped on the heatmap opens in the Day tab.
   await screen.locator(".st-cal__day.l1, .st-cal__day.l2, .st-cal__day.l3, .st-cal__day.l4").first().click();
@@ -319,6 +322,10 @@ test("stats v2: estimated (backfilled) time is shown, and marked as such", async
   await expect(screen.locator(".st-avgpanel .st-avg__v")).toHaveText("≈ 30 min a day");
   await expect(screen.locator(".st-avgpanel")).toContainText(
     /Days before \w{3} \d+ are estimated from your progress/
+  );
+
+  await expect(screen.locator(".st-section", { hasText: "In all" })).toContainText(
+    "Time read≈ 20 h 10 · 13 h of it estimated"
   );
 
   // The book's row and its own page carry the same marks.
