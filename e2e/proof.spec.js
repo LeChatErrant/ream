@@ -1,12 +1,22 @@
 // Correcting the text while reading: with Proofreading on, select some words,
 // tap the pill (a pen meanwhile), type the fix — it shows in place of the book's
 // text, survives a reload, and is one Proofreading switch away from the original.
-import { test, expect, openApp, importBook, chapter, startReading, openDrawer } from "./helpers.js";
+import {
+  test,
+  expect,
+  openApp,
+  importBook,
+  chapter,
+  chapterTitle,
+  startReading,
+  openDrawer,
+} from "./helpers.js";
+import { textKey } from "../src/lib/proof-key.js";
 
 const pill = (page) => page.locator(".proof-pill");
 
-/** Switch Proofreading on: import a proofreading file (an empty one) from the drawer. */
-async function startProofreading(page) {
+/** Switch Proofreading on: import a proofreading file (an empty one, unless given) from the drawer. */
+async function startProofreading(page, content = {}) {
   // The plain file input rather than the browser's own picker (Chrome on a computer).
   await page.evaluate(() => Object.defineProperty(window, "showOpenFilePicker", { value: undefined }));
   await openDrawer(page);
@@ -20,6 +30,7 @@ async function startProofreading(page) {
     books: {},
     findings: [],
     decisions: {},
+    ...content,
   };
   await (
     await chooser
@@ -169,5 +180,49 @@ test.describe("correcting the text", () => {
     await select(page, 2, "windows");
     await page.waitForTimeout(500);
     await expect(pill(page)).toBeHidden();
+  });
+});
+
+test.describe("a corrected chapter title", () => {
+  test("names the chapter everywhere, not only in its heading", async ({ page }) => {
+    await openApp(page);
+    await importBook(page, "basic.epub", "The Lamplighter");
+    await startReading(page, "The Lamplighter");
+    await startProofreading(page, {
+      books: { basic: "The Lamplighter" },
+      findings: [
+        {
+          id: "title-2",
+          book: "basic",
+          href: "OEBPS/ch2.xhtml",
+          op: "title",
+          kind: "title",
+          original: "Chapter 2",
+          replacement: "Chapter 2: The Long Street",
+          titleKey: textKey("Chapter 2"),
+          check: {},
+        },
+      ],
+      decisions: { "title-2": { status: "accepted", at: new Date().toISOString() } },
+    });
+
+    // Chapter 1's next-chapter card, already drawn before the file came in.
+    await expect(chapter(page).locator(".cn-card__title")).toHaveText("The Long Street");
+    await openDrawer(page);
+    await expect(page.locator(".toc-item__label").nth(1)).toHaveText("Chapter 2: The Long Street");
+    if (await page.locator("#scrim.show").count())
+      await page.locator("#scrim").click({ position: { x: 400, y: 400 } });
+
+    // Chapter 2 itself: its heading and the top bar.
+    await chapter(page).locator(".cn-card").click();
+    await expect(chapter(page).locator("h1")).toHaveText("Chapter 2: The Long Street");
+    await expect(chapterTitle(page)).toHaveText("Chapter 2: The Long Street");
+
+    // Proofreading off: the epub's own names again.
+    await openDrawer(page);
+    await page.locator(".proof-row").click();
+    await page.locator(".proof-sheet .proof-switch").first().click();
+    await expect(chapterTitle(page)).toHaveText("Chapter 2");
+    await expect(page.locator(".toc-item__label").nth(1)).toHaveText("Chapter 2");
   });
 });
