@@ -40,11 +40,21 @@ async function startProofreading(page, content = {}) {
     buffer: Buffer.from(JSON.stringify(file)),
   });
   await expect(pill(page)).toBeVisible();
-  // The phone's drawer stays open over the text: close it (its scrim, beside it).
-  if (await page.locator("#scrim.show").count())
-    await page.locator("#scrim").click({ position: { x: 400, y: 400 } });
-  await expect(page.locator("#scrim.show")).toHaveCount(0);
+  await closePhoneDrawer(page);
   await expect(chapter(page).locator("p").first()).toBeVisible();
+}
+
+// The phone's drawer stays open over the text: close it (its scrim, beside
+// it). The scrim is unhidden at once but only gets `show` a frame later
+// (reader.js openDrawer), so wait for that rather than checking too early
+// and leaving it up to swallow the next tap.
+async function closePhoneDrawer(page) {
+  const scrim = page.locator("#scrim");
+  if (await scrim.isVisible()) {
+    await expect(scrim).toHaveClass(/\bshow\b/);
+    await scrim.click({ position: { x: 400, y: 400 } });
+  }
+  await expect(scrim).toBeHidden();
 }
 
 /** Select `needle` (its `nth` occurrence) inside the chapter's paragraph `index`, as a reader would. */
@@ -210,8 +220,7 @@ test.describe("a corrected chapter title", () => {
     await expect(chapter(page).locator(".cn-card__title")).toHaveText("The Long Street");
     await openDrawer(page);
     await expect(page.locator(".toc-item__label").nth(1)).toHaveText("Chapter 2: The Long Street");
-    if (await page.locator("#scrim.show").count())
-      await page.locator("#scrim").click({ position: { x: 400, y: 400 } });
+    await closePhoneDrawer(page);
 
     // Chapter 2 itself: its heading and the top bar.
     await chapter(page).locator(".cn-card").click();
