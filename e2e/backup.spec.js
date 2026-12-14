@@ -106,7 +106,8 @@ test.describe("backup", () => {
     await importBook(page, "basic.epub", "The Lamplighter");
     // No backup yet: the Library reminds, and the reminder opens Storage.
     await expect(page.locator("#backup-note")).toBeVisible();
-    await expect(page.locator("#backup-note")).toHaveText("Back up your library");
+    await expect(page.locator("#backup-note-text")).toHaveText("Your books live only on this device");
+    await expect(page.locator("#backup-note-cta")).toHaveText("Back up");
     await readABit(page, "The Lamplighter");
     const [before] = await dump(page, "progress");
     expect(before).toBeTruthy();
@@ -543,7 +544,10 @@ test("a book imported after the last full backup is called out", async ({ page }
   await page.goBack();
   await expect(page.locator("#backup-note")).toBeHidden();
   await importBook(page, "long.epub", "Long Road");
-  await expect(page.locator("#backup-note")).toHaveText("“Long Road” isn’t in any backup · Back up now");
+  await expect(page.locator("#backup-note-text")).toHaveText("“Long Road” isn’t in any backup");
+  await expect(page.locator("#backup-note-cta")).toHaveText("Back up now");
+  // A call to action: the action is drawn as a pill, not as more footer text.
+  await expect(page.locator("#backup-note-cta")).toHaveCSS("border-radius", "999px");
   await page.locator("#backup-note").click();
   await expect(page.locator("[data-key='backup:why']")).toContainText("“Long Road” isn’t in any backup yet");
 });

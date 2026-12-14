@@ -1634,8 +1634,30 @@ html { -webkit-tap-highlight-color: transparent; }
 .install-note[hidden] { display: none; }
 .install-note:hover { color: var(--text-secondary); }
 .install-note svg { flex: 0 0 auto; }
-.backup-note { color: var(--text-muted); }
-.backup-note + .install-note { padding-top: 2px; }
+/* The backup reminder is a call to action: the why, then the action as a
+   pill (the same look as Settings' buttons), so it reads as something to tap. */
+.backup-note {
+  gap: 10px;
+  padding: 10px 14px 2px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.backup-note__msg { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.backup-note__cta {
+  flex: none;
+  padding: 5px 12px;
+  border: 1px solid var(--border-2f);
+  border-radius: 999px;
+  background: var(--pill);
+  color: var(--text-primary);
+  font: 500 12.5px var(--font-ui);
+}
+.backup-note:hover { color: var(--text-muted); }
+.backup-note:active .backup-note__cta { background: var(--row-current); }
+@media (hover: hover) {
+  .backup-note:hover .backup-note__cta { background: var(--row-current); }
+}
+.backup-note + .install-note { padding-top: 6px; }
 
 .lib-footer__ver {
   margin: 0;

@@ -204,7 +204,10 @@ export function refreshBackupNote() {
   const st = backupState();
   const due = READER_SETTINGS && st.due;
   el.backupNote.hidden = !due;
-  if (due) el.backupNoteText.textContent = dueLine(st);
+  if (!due) return;
+  const [msg, cta] = dueLine(st);
+  el.backupNoteText.textContent = msg;
+  el.backupNoteCta.textContent = cta;
 }
 
 // ---- Screen ---------------------------------------------------------------
@@ -819,14 +822,14 @@ function storageSections() {
 }
 
 // ---- Backup -----------------------------------------------------------------
-// Why a backup is due, in a line (the Library footer) — and under the status
-// in the Backup card.
+// Why a backup is due, and the action, for the Library footer — and the why
+// under the status in the Backup card.
 const notBacked = (u) => (u.length === 1 ? `“${u[0].title}” isn’t in any backup` : `${u.length} books aren’t in any backup`);
 function dueLine(st) {
-  if (st.reason === "never") return "Back up your library";
-  if (st.reason === "books") return `${notBacked(st.uncovered)} · Back up now`;
-  if (st.reason === "reading") return `${st.chapters} chapters read since your last backup · Back up now`;
-  return `Last backup ${agoLabel(st.at)} · Back up now`;
+  if (st.reason === "never") return ["Your books live only on this device", "Back up"];
+  if (st.reason === "books") return [notBacked(st.uncovered), "Back up now"];
+  if (st.reason === "reading") return [`${st.chapters} chapters read since your last backup`, "Back up now"];
+  return [`Last backup ${agoLabel(st.at)}`, "Back up now"];
 }
 function statusLine(st, latest) {
   if (st.reason === "never") return "Your books and reading live only on this device.";

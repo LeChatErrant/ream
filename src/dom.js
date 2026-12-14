@@ -150,6 +150,7 @@ export function collectRefs() {
     editor: "editor",
     backupNote: "backup-note",
     backupNoteText: "backup-note-text",
+    backupNoteCta: "backup-note-cta",
     installNote: "install-note",
     installNoteText: "install-note-text",
     installLead: "install-lead",

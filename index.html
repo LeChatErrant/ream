@@ -51,14 +51,15 @@
              always shows (installed or not); the Add-to-Home-Screen line sits
              above it until the app is installed. -->
         <footer class="lib-footer">
-          <!-- The backup reminder: while there are books and no backup in the
-               last two weeks (src/settings.js refreshBackupNote). -->
+          <!-- The backup reminder: while a backup is due (src/settings.js
+               refreshBackupNote) — why, then the action as a pill. -->
           <button id="backup-note" class="install-note backup-note" type="button" hidden>
             <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
               <path d="M12 3.5l7 2.8v5.2c0 4.3-2.9 7.6-7 9-4.1-1.4-7-4.7-7-9V6.3z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
               <path d="M9 12l2.2 2.2L15.5 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
-            <span id="backup-note-text">Back up your library</span>
+            <span id="backup-note-text" class="backup-note__msg">Your books live only on this device</span>
+            <span id="backup-note-cta" class="backup-note__cta">Back up</span>
           </button>
           <button id="install-note" class="install-note" type="button" hidden>
             <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
