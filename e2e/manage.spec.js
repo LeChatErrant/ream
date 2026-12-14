@@ -213,6 +213,9 @@ test.describe("volume sheet", () => {
     await bookTitles(page).first().click();
     await infoMenu(page, "Add to series");
     await page.locator(".action-item", { hasText: "Add to “Ember Saga”" }).click();
+    // Saved once it lands on the series' page with the book back in its
+    // volumes; reloading before then can cut the save short.
+    await expect(vrows(page)).toHaveCount(3);
     await page.goto("./");
     await expect(tiles(page)).toHaveCount(1);
     await expect(tile(page, "Ember Saga").locator(".tile__meta")).toHaveText("3 volumes");
