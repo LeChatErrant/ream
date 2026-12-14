@@ -148,11 +148,34 @@ test("stats v2: a day, a week… and the average over a window", async ({ page }
   await expect(screen.getByRole("tab", { name: "Day" })).toHaveAttribute("aria-selected", "true");
   await expect(screen.locator(".st-hero__v")).toHaveText("30 min");
 
-  // The book's own screen is the same page, on the book alone: tabs, the
-  // total, the average, its days — and nothing that looks ahead.
+  // A book in the period's list opens its own page; Back (the app's ‹ or the
+  // phone's) returns to the overall screen as it was left: same tab, same day.
+  const backHere = async () => {
+    await expect(page.locator("#app")).toHaveAttribute("data-route", "stats");
+    await expect(screen.locator(".st-bar__title")).toHaveText("Reading");
+    await expect(screen.getByRole("tab", { name: "Day" })).toHaveAttribute("aria-selected", "true");
+    await expect(screen.locator(".st-hero__v")).toHaveText("30 min");
+  };
+  await screen.locator(".st-bookrow", { hasText: "Long Road" }).click();
+  await expect(screen.locator(".st-book__title")).toHaveText("Long Road");
+  await screen.getByRole("button", { name: "Back" }).click();
+  await backHere();
+  await screen.locator(".st-bookrow", { hasText: "Long Road" }).click();
+  await expect(screen.locator(".st-book__title")).toHaveText("Long Road");
   await page.goBack();
+  await backHere();
+
+  // The book's info page card says what was read this week — never what's left.
+  await page.goBack();
+  await expect(page.locator("#app")).toHaveAttribute("data-route", "library");
   await tile(page, "Long Road").locator(".tile__cover").click();
-  await page.locator("#info-screen [aria-label='Reading stats']").click();
+  const card = page.locator("#info-screen [aria-label='Reading stats']");
+  await expect(card.locator(".st-strip__ref")).toHaveText(/^\d.* this week$/);
+
+  // The book's own screen is the same page, on the book alone: tabs, the
+  // total, the average, its days — and nothing that looks ahead. Back from
+  // it, opened from the info page, goes back there.
+  await card.click();
   await expect(screen.getByRole("tab", { name: "Week" })).toHaveAttribute("aria-selected", "true");
   await expect(screen.locator(".st-hero__k")).toHaveText("This week");
   await expect(screen.locator(".st-avgpanel .st-avg__v")).toHaveText("30 min a day");
@@ -162,6 +185,8 @@ test("stats v2: a day, a week… and the average over a window", async ({ page }
   await expect(inAll).toContainText("Pace");
   await expect(screen.locator(".st-curve, .st-tile")).toHaveCount(0);
   await expect(screen).not.toContainText(/Time left|left|done ~|caught up/);
+  await screen.getByRole("button", { name: "Back" }).click();
+  await expect(page.locator("#app")).toHaveAttribute("data-route", "info");
 });
 
 test("developer mode: the stats screen ends with the rows it's drawn from", async ({ page }) => {

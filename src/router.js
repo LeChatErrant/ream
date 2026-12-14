@@ -71,7 +71,7 @@ async function applyState(state) {
   } else if (s.route === "stats" && statsOn(ui.stats)) {
     currentInfo = null;
     setRouteChrome("stats");
-    renderStats(s.kind || "all", s.id);
+    renderStats(s.kind || "all", s.id, { restore: s.restore });
   } else if (s.route === "settings") {
     currentInfo = null;
     setRouteChrome("settings");
@@ -83,6 +83,8 @@ async function applyState(state) {
     refreshBackupNote();
   }
 }
+/** Where Back goes from the current screen (the in-app ‹ and the phone's Back alike). */
+export const backTarget = () => structuralParent(activeState) || { route: "library" };
 // Navigate + push history.
 export function go(state, push = true) {
   const cur = document.getElementById("app").dataset.route;
@@ -101,7 +103,7 @@ export function go(state, push = true) {
   } else if (state.route === "stats" && statsOn(ui.stats)) {
     currentInfo = null;
     setRouteChrome("stats");
-    renderStats(state.kind || "all", state.id);
+    renderStats(state.kind || "all", state.id, { restore: state.restore });
   } else if (state.route === "settings") {
     currentInfo = null;
     setRouteChrome("settings");
@@ -132,7 +134,8 @@ export function openSeries(id) {
 // The screen the phone's Back gesture should land on — the *structural* parent,
 // not wherever you happened to come from. reader → the book's info page (its
 // series page for a volume), chapters → the same info page, a book's stats →
-// its info page, the overall stats, settings and info → the library.
+// its info page (or, opened from the overall stats, back to those, as they
+// were left), the overall stats, settings and info → the library.
 // This makes Back predictable no matter the path in (a book opened straight into
 // the reader from the Continue card still backs out to its info page).
 let activeState = { route: "library" };
@@ -178,8 +181,10 @@ function structuralParent(state) {
   if (state.route === "reader" && state.id) return bookInfoParent(state.id);
   if (state.route === "chapters" && state.id)
     return state.kind === "series" ? { route: "info", kind: "series", id: state.id } : bookInfoParent(state.id);
-  if (state.route === "stats")
-    return state.kind === "book" || state.kind === "series" ? { route: "info", kind: state.kind, id: state.id } : { route: "library" };
+  if (state.route === "stats") {
+    if (state.kind !== "book" && state.kind !== "series") return { route: "library" };
+    return state.from === "all" ? { route: "stats", kind: "all", restore: true } : { route: "info", kind: state.kind, id: state.id };
+  }
   if (state.route === "info" || state.route === "settings") return { route: "library" };
   return null; // library / unknown — the root; let Back leave the app
 }

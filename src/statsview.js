@@ -15,10 +15,10 @@ import { ensureWordCount, hasCurrentWordCount } from "./lib/wordcount.js";
 import { readingDay, dayKey, addDays, daysBetween, weekStart, dayDate, formatDuration, formatHoursShort, formatDay, monthShort, MONTHS_LONG, wordsThrough } from "./lib/stats.js";
 import { statRows, needsCounting, paceFor, trackedPace, hasAnyStats, flushStats } from "./stats.js";
 import { displayTitle, bookPercent, seriesVolumes, seriesPercent, currentVolume, absChapterNum, volumeNumber, wordsRead, bookIsStarted, volumeChapterOffset } from "./reading.js";
-import { go } from "./router.js";
+import { go, backTarget } from "./router.js";
 import { statsVersion, devOn } from "./lib/features.js";
 import { devStatsSection } from "./devstats.js";
-import { renderOverall2, renderBook2, resetStats2 } from "./statsview2.js";
+import { renderOverall2, renderBook2, resetStats2, getStats2, setStats2 } from "./statsview2.js";
 
 const MIN_DAY_MS = 60 * 1000; // a day counts as "read" from a minute on
 const RECENT_DAYS = 14; // what finish dates project with
@@ -28,6 +28,9 @@ let period = "week"; // the overall screen's Week / Month / Year / All
 let offset = 0; // which one: 0 the current, −1 the one before, …
 let renderToken = 0;
 let shown = null; // { kind, id } on screen, for refreshStats
+// The overall screen as it was left for one of its books — tab, period and
+// scroll — so Back from that book's page lands where you were.
+let overallLeft = null;
 const countFailed = new Set(); // books whose word count can't be had (don't retry forever)
 
 const today = () => readingDay(Date.now());
@@ -224,13 +227,12 @@ function barChart(buckets, { height = 110, values = false, aria = "", onPick = n
 }
 
 function bar(scope) {
-  // Back goes where the phone's Back gesture goes (router structuralParent).
-  const parent = scope.kind === "all" ? { route: "library" } : { route: "info", kind: scope.kind, id: scope.id };
+  // Back goes where the phone's Back gesture goes (router backTarget).
   const title = scope.kind === "all" ? "Reading" : "Reading stats";
   return h(
     "div",
     { class: "st-bar" },
-    h("button", { class: "sbar__icon", "aria-label": "Back", onclick: () => go(parent) }, svg(ICON.back)),
+    h("button", { class: "sbar__icon", "aria-label": "Back", onclick: () => go(backTarget()) }, svg(ICON.back)),
     h("div", { class: "st-bar__title" }, title),
     h("div", { style: "width:34px" })
   );
@@ -249,8 +251,10 @@ async function countWords(b) {
  * Draw the stats screen. Opening it (from the router) starts the overall
  * screen on this week; `keep` redraws in place (tab / ‹ › / a refresh).
  */
-export function renderStats(kind, id, { keep = false } = {}) {
+export function renderStats(kind, id, { keep = false, restore = false } = {}) {
   const root = el.statsScreen;
+  const back = restore && kind === "all" ? overallLeft : null;
+  if (kind === "all" && !keep) overallLeft = null; // used, or left behind
   const scope = scopeOf(kind, id);
   const scroll = root.scrollTop;
   root.innerHTML = "";
@@ -258,7 +262,10 @@ export function renderStats(kind, id, { keep = false } = {}) {
     go({ route: "library" });
     return;
   }
-  if (!keep) {
+  if (back) {
+    ({ period, offset } = back);
+    setStats2(back.v2);
+  } else if (!keep) {
     period = "week";
     offset = 0;
     resetStats2();
@@ -295,7 +302,13 @@ export function renderStats(kind, id, { keep = false } = {}) {
   // Developer mode: the rows all of the above is drawn from (every row on the
   // overall screen, deleted books' included).
   if (devOn(ui.dev)) content.append(devStatsSection(scope.kind === "all" ? null : idsOf(scope), today()));
-  root.scrollTop = keep ? scroll : 0;
+  root.scrollTop = back ? back.scroll : keep ? scroll : 0;
+}
+
+/** Open a book's (series') page from the overall screen; Back returns here. */
+function openFromOverall(kind, id) {
+  overallLeft = { period, offset, v2: getStats2(), scroll: el.statsScreen.scrollTop };
+  go({ route: "stats", kind, id, from: "all" });
 }
 
 /** Redraw the stats screen on show (new data, or back from the background). */
@@ -758,7 +771,7 @@ function bookRow(e, rows, from, to, day) {
 
   return h(
     "button",
-    { class: "st-bookrow", onclick: () => go({ route: "stats", kind: e.kind, id: e.id }) },
+    { class: "st-bookrow", onclick: () => openFromOverall(e.kind, e.id) },
     coverNode(e.cover, "st-bookrow__cover"),
     h(
       "span",
@@ -940,17 +953,15 @@ function statsCard(kind, id) {
   const scope = scopeOf(kind, id);
   if (!scope || !scope.books.some(bookIsStarted)) return null;
   const ids = idsOf(scope);
-  const ms = statRows(ids).reduce((n, r) => n + r.ms, 0);
-  const counted = !needsCounting(scope.books).length;
-  let sub = "Time, pace and time left";
-  if (counted) {
-    const left = positionOf(scope).leftWords;
-    if (left > 0 && ms >= MIN_DAY_MS) sub = `About ${formatDuration(left / paceFor(ids))} left`;
-    else if (left <= 0) sub = kind === "series" ? "Caught up" : "Finished";
-  }
+  const rows = statRows(ids);
+  const ms = rows.reduce((n, r) => n + r.ms, 0);
   // Same anatomy as the Library's "This week" strip; the week chart only
-  // shows when this book/series was read this week.
+  // shows when this book/series was read this week. Underneath, this week's
+  // time (or when you last read it) — what was read, never what's left.
   const { week } = weekOf(ids);
+  const weekMs = week.reduce((a, b) => a + b, 0);
+  const last = rows.reduce((d, r) => (r.ms > 0 && r.day > d ? r.day : d), "");
+  const sub = weekMs >= MIN_DAY_MS ? `${formatDuration(weekMs)} this week` : last ? `Last read ${formatDay(last, today())}` : "Nothing read yet";
   return [
     h("div", { class: "lib-label info-statslabel" }, "Reading stats"),
     stripButton(ms >= MIN_DAY_MS ? `${formatDuration(ms)} read` : "Just started", sub, week.some(Boolean) ? week : null, () => go({ route: "stats", kind, id })),

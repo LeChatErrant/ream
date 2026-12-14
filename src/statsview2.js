@@ -51,6 +51,11 @@ export function resetStats2() {
   period = "week";
   offset = 0;
 }
+/** The tab and period on screen, to come back to (statsview.js openFromOverall). */
+export const getStats2 = () => ({ period, offset });
+export function setStats2(v) {
+  ({ period, offset } = v);
+}
 
 // ---- Question 2: the average ---------------------------------------------------
 
