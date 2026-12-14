@@ -6,7 +6,10 @@ import {
   expect,
   openApp,
   importBook,
+  importBooks,
+  longPress,
   tile,
+  tiles,
   startReading,
   leaveReader,
   chapterTitle,
@@ -335,4 +338,118 @@ test("stats v2: estimated (backfilled) time is shown, and marked as such", async
   await expect(screen.locator(".st-section", { hasText: "In all" })).toContainText(
     "Time read≈ 20 h 10 · 13 h of it estimated"
   );
+});
+
+// Reading rows for the books whose title contains `title`, `min` minutes a day
+// on each of `daysAgo` (1 = yesterday), as the tracker stores them.
+async function seedBookDays(page, title, daysAgo, min) {
+  await page.evaluate(
+    ({ title, daysAgo, min }) =>
+      new Promise((resolve, reject) => {
+        const req = indexedDB.open("webnovel-reader");
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+          const db = req.result;
+          const get = db.transaction("books").objectStore("books").getAll();
+          get.onsuccess = () => {
+            const bookId = get.result.find((b) => b.title.includes(title)).id;
+            const pad = (n) => String(n).padStart(2, "0");
+            const key = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+            const today = new Date(Date.now() - 4 * 3600000);
+            const tx = db.transaction("stats", "readwrite");
+            for (const i of daysAgo) {
+              const day = key(new Date(today.getFullYear(), today.getMonth(), today.getDate() - i));
+              const ms = min * 60000;
+              const hours = new Array(24).fill(0);
+              hours[21] = ms;
+              tx.objectStore("stats").put({
+                id: `${day}|${bookId}`,
+                day,
+                bookId,
+                ms,
+                paceMs: ms,
+                words: 0,
+                chapters: 1,
+                sessions: 1,
+                best: ms,
+                hours,
+              });
+            }
+            tx.oncomplete = () => {
+              db.close();
+              resolve();
+            };
+            tx.onerror = () => reject(tx.error);
+          };
+        };
+      }),
+    { title, daysAgo, min }
+  );
+}
+
+test("stats v2: one page, filtered — everything › a series › a volume, and back", async ({ page }) => {
+  // A series of two volumes: Vol. 1 read over 10 days and finished, Vol. 2 begun.
+  await openApp(page);
+  await importBooks(page, "vol1.epub", "vol2.epub");
+  await page.locator("#suggest-group").click();
+  await expect(tiles(page)).toHaveCount(1);
+  await tile(page, "Ember Saga").locator(".tile__cover").click();
+  const vrows = page.locator("#info-screen .vrow");
+  await longPress(page, vrows.first());
+  await page.locator("#volume-card .text-btn", { hasText: "Mark as read" }).click();
+  await expect(vrows.first()).toContainText("finished");
+  await seedBookDays(page, "Vol. 1", [10, 9, 8, 7, 6, 5, 4, 3, 2, 1], 30);
+  await seedBookDays(page, "Vol. 2", [1], 20);
+  await page.goto("./");
+  await page.locator("#lib-settings").click();
+  await page.getByRole("tab", { name: "General" }).click();
+  await page.getByRole("switch", { name: /Show reading stats/ }).click();
+  await page.getByRole("radio", { name: "Version 2" }).click();
+  await expect.poll(() => storedStats(page)).toBe("v2");
+  await page.reload();
+  await page.locator("#lib-body .st-strip").click();
+  const screen = page.locator("#stats-screen");
+  const title = screen.locator(".st-bar__title");
+  const dayTab = screen.getByRole("tab", { name: "Day" });
+
+  // Everything, yesterday: both volumes, as the series.
+  await dayTab.click();
+  await screen.getByRole("button", { name: "Previous day" }).click();
+  await expect(screen.locator(".st-hero__v")).toHaveText("50 min");
+  await expect(screen.locator(".st-section", { hasText: "Books" })).toContainText("Ember Saga");
+
+  // Narrowed to the series, on the same day: its volumes are listed.
+  await screen.locator(".st-bookrow", { hasText: "Ember Saga" }).click();
+  await expect(screen.locator(".st-book__title")).toHaveText("Ember Saga");
+  await expect(dayTab).toHaveAttribute("aria-selected", "true");
+  await expect(screen.locator(".st-hero__k")).toHaveText("Yesterday");
+  await expect(screen.locator(".st-hero__v")).toHaveText("50 min");
+  const volumes = screen.locator(".st-section", { hasText: "Volumes" }).locator(".st-bookrow");
+  await expect(volumes).toHaveCount(2);
+  await expect(volumes.first()).toContainText("Vol. 1");
+  await expect(screen.locator(".st-section", { hasText: "In all" })).toContainText("Time read5 h 20");
+
+  // Narrowed to Vol. 1, still on that day. Finished: its average is over the
+  // days it was read, not a window that keeps running after the end.
+  await volumes.first().click();
+  await expect(screen.locator(".st-book__title")).toContainText("Vol. 1");
+  await expect(dayTab).toHaveAttribute("aria-selected", "true");
+  await expect(screen.locator(".st-hero__v")).toHaveText("30 min");
+  await expect(screen.locator(".st-section", { hasText: /Volumes|Books/ })).toHaveCount(0);
+  const avg = screen.locator(".st-avgpanel");
+  await expect(avg.locator(".st-head")).toContainText("while you read it");
+  await expect(avg.locator(".st-avg__v")).toHaveText("30 min a day");
+  await expect(avg).toContainText("Days you read10 of 10");
+  await expect(avg.locator(".st-winbtn")).toHaveCount(0);
+
+  // Back widens one step at a time, each page as it was left.
+  await screen.getByRole("button", { name: "Back" }).click();
+  await expect(screen.locator(".st-book__title")).toHaveText("Ember Saga");
+  await expect(screen.locator(".st-hero__k")).toHaveText("Yesterday");
+  await page.goBack();
+  await expect(title).toHaveText("Reading");
+  await expect(dayTab).toHaveAttribute("aria-selected", "true");
+  await expect(screen.locator(".st-hero__v")).toHaveText("50 min");
+  await page.goBack();
+  await expect(page.locator("#app")).toHaveAttribute("data-route", "library");
 });

@@ -71,7 +71,7 @@ async function applyState(state) {
   } else if (s.route === "stats" && statsOn(ui.stats)) {
     currentInfo = null;
     setRouteChrome("stats");
-    renderStats(s.kind || "all", s.id, { restore: s.restore });
+    renderStats(s.kind || "all", s.id, { restore: s.restore, from: s.from });
   } else if (s.route === "settings") {
     currentInfo = null;
     setRouteChrome("settings");
@@ -103,7 +103,7 @@ export function go(state, push = true) {
   } else if (state.route === "stats" && statsOn(ui.stats)) {
     currentInfo = null;
     setRouteChrome("stats");
-    renderStats(state.kind || "all", state.id, { restore: state.restore });
+    renderStats(state.kind || "all", state.id, { restore: state.restore, from: state.from });
   } else if (state.route === "settings") {
     currentInfo = null;
     setRouteChrome("settings");
@@ -134,8 +134,8 @@ export function openSeries(id) {
 // The screen the phone's Back gesture should land on — the *structural* parent,
 // not wherever you happened to come from. reader → the book's info page (its
 // series page for a volume), chapters → the same info page, a book's stats →
-// its info page (or, opened from the overall stats, back to those, as they
-// were left), the overall stats, settings and info → the library.
+// its info page (or, narrowed from a wider stats page — everything, its series
+// — back to that, as it was left), the overall stats, settings and info → the library.
 // This makes Back predictable no matter the path in (a book opened straight into
 // the reader from the Continue card still backs out to its info page).
 let activeState = { route: "library" };
@@ -183,7 +183,13 @@ function structuralParent(state) {
     return state.kind === "series" ? { route: "info", kind: "series", id: state.id } : bookInfoParent(state.id);
   if (state.route === "stats") {
     if (state.kind !== "book" && state.kind !== "series") return { route: "library" };
-    return state.from === "all" ? { route: "stats", kind: "all", restore: true } : { route: "info", kind: state.kind, id: state.id };
+    // Narrowed from a wider stats page (statsview.js narrowTo): back to it, as left.
+    const from = state.from === "all" ? [{ kind: "all" }] : state.from || [];
+    if (from.length) {
+      const up = from[from.length - 1];
+      return { route: "stats", kind: up.kind, id: up.id, from: from.slice(0, -1), restore: true };
+    }
+    return { route: "info", kind: state.kind, id: state.id };
   }
   if (state.route === "info" || state.route === "settings") return { route: "library" };
   return null; // library / unknown — the root; let Back leave the app

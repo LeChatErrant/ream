@@ -18,7 +18,7 @@ import { displayTitle, bookPercent, seriesVolumes, seriesPercent, currentVolume,
 import { go, backTarget } from "./router.js";
 import { statsVersion, devOn } from "./lib/features.js";
 import { devStatsSection } from "./devstats.js";
-import { renderOverall2, renderBook2, resetStats2, getStats2, setStats2 } from "./statsview2.js";
+import { renderScope2, resetStats2, getStats2, setStats2 } from "./statsview2.js";
 
 const MIN_DAY_MS = 60 * 1000; // a day counts as "read" from a minute on
 const RECENT_DAYS = 14; // what finish dates project with
@@ -27,10 +27,14 @@ const USUAL_MONTHS = 6; // … and of up to this many full months
 let period = "week"; // the overall screen's Week / Month / Year / All
 let offset = 0; // which one: 0 the current, −1 the one before, …
 let renderToken = 0;
-let shown = null; // { kind, id } on screen, for refreshStats
-// The overall screen as it was left for one of its books — tab, period and
-// scroll — so Back from that book's page lands where you were.
-let overallLeft = null;
+let shown = null; // { kind, id, from } on screen, for refreshStats and narrowTo
+// The stats page is one page filtered — everything, a series, a book — and a
+// row of what's inside narrows it (narrowTo). Each page left that way is kept
+// here as it was (tab, period, scroll), by scope, so Back lands where you were;
+// `carry` hands the period on screen to the narrower page.
+const left = new Map();
+let carry = null;
+const scopeKey = (kind, id) => (kind === "all" ? "all" : `${kind}:${id}`);
 const countFailed = new Set(); // books whose word count can't be had (don't retry forever)
 
 const today = () => readingDay(Date.now());
@@ -283,10 +287,11 @@ async function countWords(b) {
  * Draw the stats screen. Opening it (from the router) starts the overall
  * screen on this week; `keep` redraws in place (tab / ‹ › / a refresh).
  */
-export function renderStats(kind, id, { keep = false, restore = false } = {}) {
+export function renderStats(kind, id, { keep = false, restore = false, from = null } = {}) {
   const root = el.statsScreen;
-  const back = restore && kind === "all" ? overallLeft : null;
-  if (kind === "all" && !keep) overallLeft = null; // used, or left behind
+  const key = scopeKey(kind, id);
+  const back = restore ? left.get(key) : null;
+  if (!keep) left.delete(key); // used, or left behind
   const scope = scopeOf(kind, id);
   const scroll = root.scrollTop;
   root.innerHTML = "";
@@ -294,15 +299,16 @@ export function renderStats(kind, id, { keep = false, restore = false } = {}) {
     go({ route: "library" });
     return;
   }
-  if (back) {
-    ({ period, offset } = back);
-    setStats2(back.v2);
+  if (back || (carry && !keep)) {
+    ({ period, offset } = back || carry);
+    setStats2((back || carry).v2);
   } else if (!keep) {
     period = "week";
     offset = 0;
     resetStats2();
   }
-  shown = { kind, id };
+  if (!keep) carry = null;
+  shown = { kind, id, from: keep ? shown?.from : from };
   flushStats(); // the reader may have just closed — show its last minutes
   const token = ++renderToken;
   root.append(bar(scope));
@@ -329,18 +335,26 @@ export function renderStats(kind, id, { keep = false, restore = false } = {}) {
 
   // Settings → General picks the version (src/lib/features.js).
   const v2 = statsVersion(ui.stats) === 2;
-  if (scope.kind === "all") (v2 ? renderOverall2 : renderOverall)(content, scope);
-  else (v2 ? renderBook2 : renderBook)(content, scope);
+  if (v2) renderScope2(content, scope);
+  else if (scope.kind === "all") renderOverall(content, scope);
+  else renderBook(content, scope);
   // Developer mode: the rows all of the above is drawn from (every row on the
   // overall screen, deleted books' included).
   if (devOn(ui.dev)) content.append(devStatsSection(scope.kind === "all" ? null : idsOf(scope), today()));
   root.scrollTop = back ? back.scroll : keep ? scroll : 0;
 }
 
-/** Open a book's (series') page from the overall screen; Back returns here. */
-function openFromOverall(kind, id) {
-  overallLeft = { period, offset, v2: getStats2(), scroll: el.statsScreen.scrollTop };
-  go({ route: "stats", kind, id, from: "all" });
+/**
+ * Narrow the page to a series or book inside it, on the same period; Back
+ * (router structuralParent, through `from`: the pages widened back to, widest
+ * first) returns here as it was.
+ */
+function narrowTo(kind, id) {
+  const here = { period, offset, v2: getStats2() };
+  left.set(scopeKey(shown.kind, shown.id), { ...here, scroll: el.statsScreen.scrollTop });
+  carry = here;
+  go({ route: "stats", kind, id, from: [...(shown.from || []), { kind: shown.kind, id: shown.id }] });
+  carry = null;
 }
 
 /** Redraw the stats screen on show (new data, or back from the background). */
@@ -804,7 +818,7 @@ function bookRow(e, rows, from, to, day) {
 
   return h(
     "button",
-    { class: "st-bookrow", onclick: () => openFromOverall(e.kind, e.id) },
+    { class: "st-bookrow", onclick: () => narrowTo(e.kind, e.id) },
     coverNode(e.cover, "st-bookrow__cover"),
     h(
       "span",

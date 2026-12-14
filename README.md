@@ -172,9 +172,14 @@ Everything runs locally in the browser — no book ever leaves your device.
   average counts every calendar day up to yesterday, days not read included;
   windows longer than your history are greyed out until it's long enough. The
   two are kept apart: what you read is never set against your average, and
-  there are no records (best week, longest day). A book or series gets the
-  very same page, on its reading alone (plus its time and words read in all)
-  — no time left, finish date or progress curve.
+  there are no records (best week, longest day). It's one page, filtered:
+  everything, a series, or one book (volume) — the same sections, ending with
+  what it all adds up to (time and words read, pace). Only the header (a
+  book's cover and place) and the list of what's inside (the library's books
+  and series, a series' volumes) depend on the level; tapping one narrows the
+  page to it on the same period, and Back widens it again, as it was left.
+  A finished book's average is over the days it was read. No time left,
+  finish date or progress curve.
   While the switch is off the screens are hidden but the tracking keeps
   recording, so switching it on shows everything read so far
   (`src/lib/features.js`)

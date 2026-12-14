@@ -32,7 +32,8 @@ import {
 } from "./lib/stats.js";
 import { statRows, trackedPace, paceFor } from "./stats.js";
 import { showActionSheet } from "./sheets.js";
-import { wordsRead } from "./reading.js";
+import { wordsRead, bookPercent, seriesVolumes, volumeNumber, displayTitle } from "./reading.js";
+import { stripVolume } from "./lib/text.js";
 import * as v1 from "./statsview.js";
 
 const PERIODS = [
@@ -51,7 +52,7 @@ export function resetStats2() {
   period = "week";
   offset = 0;
 }
-/** The tab and period on screen, to come back to (statsview.js openFromOverall). */
+/** The tab and period on screen, to carry or come back to (statsview.js narrowTo). */
 export const getStats2 = () => ({ period, offset });
 export function setStats2(v) {
   ({ period, offset } = v);
@@ -61,10 +62,14 @@ export function setStats2(v) {
 
 // The average over the chosen window — or, while the history is too short for
 // it, over everything there is ("all"): { key, from, to, n, live, ms, perDay, read }.
-function averageOf(days, first, day) {
+// With `span` ({ first, last }: a finished book's reading days), over that span.
+function averageOf(days, first, day, span) {
   let w = averageWindow(win, first, day);
   let key = win;
-  if (!w.full && win !== "all") {
+  if (span) {
+    key = "span";
+    w = { from: span.first, to: span.last, n: daysBetween(span.first, span.last) + 1, full: true, live: false };
+  } else if (!w.full && win !== "all") {
     key = "all";
     w = averageWindow("all", first, day);
   }
@@ -110,9 +115,13 @@ function windowPicker(avg, first, day, onPick) {
 // "How do I usually read": a day's reading over the window, every calendar day
 // counted (days not read pull it down); the same in a week and a month,
 // rounded; how often you read, and how long you read on the days you do.
-function averagePanel(days, first, day) {
-  const avg = averageOf(days, first, day);
-  const redraw = () => node.replaceWith(averagePanel(days, first, day));
+//
+// A finished book (series) has no window to pick: its average is over the
+// days from its first to its last — while you were reading it — not one that
+// keeps falling every day after the end.
+function averagePanel(days, first, day, span = null) {
+  const avg = averageOf(days, first, day, span);
+  const redraw = () => node.replaceWith(averagePanel(days, first, day, span));
   const body = [h("div", { class: "st-avg__v" }, v1.timeOf(avg.perDay, avg.est), h("span", { class: "st-avg__unit" }, " a day"))];
   if (avg.live) {
     body.push(h("p", { class: "st-note" }, "Today so far. From tomorrow on, it counts whole days, read or not."));
@@ -123,12 +132,14 @@ function averagePanel(days, first, day) {
     table.append(v1.row("Days you read", `${avg.read} of ${avg.n}${often}`));
     if (avg.read && avg.read < avg.n) table.append(v1.row("On those days", `${formatDuration(avg.ms / avg.read)} a day`));
     body.push(table);
-    const span = avg.n === 1 ? formatDay(avg.from, day) : `${formatDay(avg.from, day)} – ${formatDay(avg.to, day)}`;
+    const range = avg.n === 1 ? formatDay(avg.from, day) : `${formatDay(avg.from, day)} – ${formatDay(avg.to, day)}`;
     const since = avg.est > 0 && v1.timedSince(days);
     const est = since ? ` Days before ${formatDay(since, day)} are estimated from your progress.` : "";
-    body.push(h("p", { class: "st-note" }, `${span}. The average counts every day, read or not.${est}`));
+    const counts = span ? "Every day from first to last counts, read or not." : "The average counts every day, read or not.";
+    body.push(h("p", { class: "st-note" }, `${range}. ${counts}${est}`));
   }
-  const node = h("section", { class: "st-section st-avgpanel" }, v1.label("On average", windowPicker(avg, first, day, redraw)), ...body);
+  const aside = span ? "while you read it" : windowPicker(avg, first, day, redraw);
+  const node = h("section", { class: "st-section st-avgpanel" }, v1.label("On average", aside), ...body);
   return node;
 }
 
@@ -292,39 +303,74 @@ function dayPicker(days, day, first, detail, rerender) {
   });
 }
 
-// ---- The whole library ---------------------------------------------------------
+// ---- The page, for any scope --------------------------------------------------
+//
+// One page, filtered: the whole library, a series, or one book (volume). Every
+// section is a sum over the scope's books; only two things depend on the
+// level — the header (a book or series has a cover and a place) and the list
+// of what's inside it read in the period (the library's books and series, a
+// series' volumes; a book has none). Tapping one narrows the page to it,
+// keeping the period on screen; Back widens it again (statsview.js narrowTo).
 
-export function renderOverall2(content, scope) {
-  const rows = statRows(v1.idsOf(scope));
+export function renderScope2(content, scope) {
+  const all = scope.kind === "all";
+  const ids = v1.idsOf(scope);
+  const rows = statRows(ids);
   const days = v1.byDay(rows);
   const day = v1.today();
   const first = v1.firstDayOf(days);
-  const rerender = () => v1.renderStats("all", undefined, { keep: true });
+  const rerender = () => v1.renderStats(scope.kind, scope.id, { keep: true });
 
+  if (!all) content.append(v1.bookHeader(scope));
   content.append(periodTabs(rerender));
   if (!first) {
     content.append(h("p", { class: "st-empty" }, "Nothing read yet. Your reading time shows up here once you start."));
     return;
   }
-  // 1. How much, in this period — and in which books.
-  const { node, p } = totalsPanel({ rows, days, day, first, rerender, detail: (b) => v1.shelfDetail(rows, b.from, b.to) });
+  // What a span held: the library's books in it, or this book's (series') chapters and words.
+  const detail = all ? (from, to) => v1.shelfDetail(rows, from, to) : (from, to) => v1.workDetail(v1.sumRange(days, from, to));
+
+  // 1. How much, in this period — and in what.
+  const { node, p } = totalsPanel({ rows, days, day, first, rerender, detail: (b) => detail(b.from, b.to) });
   content.append(node);
-  const ranked = v1.perShelf(rows, p.from, p.to);
-  if (ranked.length) {
+  const inside = all ? v1.perShelf(rows, p.from, p.to) : scope.kind === "series" ? volumesIn(scope.series, rows, p.from, p.to) : [];
+  if (inside.length) {
     const list = h("div", { class: "st-books" });
-    for (const e of ranked.slice(0, SHELF_MAX)) list.append(v1.bookRow(e, rows, p.from, p.to, day));
-    const more = ranked.length > SHELF_MAX ? `+${ranked.length - SHELF_MAX} more` : null;
-    content.append(h("section", { class: "st-section" }, v1.label("Books", more), list));
+    for (const e of inside.slice(0, SHELF_MAX)) list.append(v1.bookRow(e, rows, p.from, p.to, day));
+    const more = inside.length > SHELF_MAX ? `+${inside.length - SHELF_MAX} more` : null;
+    content.append(h("section", { class: "st-section" }, v1.label(all ? "Books" : "Volumes", more), list));
   }
 
-  // 2. How you usually read — on its own, set against nothing above.
-  content.append(averagePanel(days, first, day));
+  // 2. How you usually read it — on its own, set against nothing above. A
+  // book (series) you've finished: while you were reading it.
+  const finished = !all && scope.books.every((b) => bookPercent(b) >= 100);
+  content.append(averagePanel(days, first, day, finished ? v1.totals(days) : null));
 
-  // The rest: your reading days (each opens above), what it adds up to, your pace.
+  // The rest: the reading days (each opens above), what it adds up to, the pace.
   content.append(h("div", { class: "st-divider" }, h("span", null, `Since ${formatDay(first, day)}`)));
-  content.append(dayPicker(days, day, first, (k) => v1.shelfDetail(rows, k, k), rerender));
-  const pace = trackedPace();
-  content.append(inAll(scope, rows, days, day, pace || paceFor(null), !!pace));
+  content.append(dayPicker(days, day, first, (k) => detail(k, k), rerender));
+  const measured = trackedPace(ids) || trackedPace();
+  content.append(inAll(scope, rows, days, day, paceFor(ids), !!measured));
+}
+
+// A series' volumes read in [from, to], in volume order, as Books-list entries.
+function volumesIn(s, rows, from, to) {
+  const per = new Map();
+  for (const r of rows) {
+    if (r.day < from || r.day > to || r.ms <= 0) continue;
+    const x = per.get(r.bookId) || { ms: 0, est: 0 };
+    x.ms += r.ms;
+    if (r.bf) x.est += r.ms;
+    per.set(r.bookId, x);
+  }
+  const out = [];
+  for (const b of seriesVolumes(s)) {
+    const x = per.get(b.id);
+    if (!x) continue;
+    const name = stripVolume(displayTitle(b));
+    out.push({ key: "b:" + b.id, kind: "book", id: b.id, title: `Vol. ${volumeNumber(s, b)}${name ? " · " + name : ""}`, cover: b, ...x });
+  }
+  return out;
 }
 
 // What it all adds up to — time and words read since the start — the pace, and
@@ -339,31 +385,4 @@ function inAll(scope, rows, days, day, pace, measured) {
   if (read) table.append(v1.row("Words read", formatCompactNumber(read)));
   table.append(v1.row("Pace", measured ? `${v1.wpm(pace)} words / min` : `≈ ${v1.wpm(pace)} words / min · assumed`));
   return h("section", { class: "st-section" }, v1.label("In all"), table, v1.whenYouRead(rows));
-}
-
-// ---- One book / series -----------------------------------------------------------
-
-// The same page as the whole library's, on this book (series) alone: how much
-// in a period, how much on average, its reading days, and its pace. No time
-// left, no finish date, no curve — what you read, not where you should be.
-export function renderBook2(content, scope) {
-  const m = v1.bookModel(scope);
-  const { t, today: day, days, rows } = m;
-  content.append(v1.bookHeader(scope));
-  const rerender = () => v1.renderStats(scope.kind, scope.id, { keep: true });
-  content.append(periodTabs(rerender));
-  if (!t.ms) {
-    content.append(h("p", { class: "st-empty" }, "Nothing read yet. Your reading time shows up here once you start."));
-    return;
-  }
-  const first = t.first;
-
-  // 1. How much of it, in this period. 2. How much of it, on average.
-  content.append(totalsPanel({ rows, days, day, first, rerender, detail: v1.workDetail }).node);
-  content.append(averagePanel(days, first, day));
-
-  // The rest: its reading days (each opens above), what it adds up to, its pace.
-  content.append(h("div", { class: "st-divider" }, h("span", null, `Since ${formatDay(first, day)}`)));
-  content.append(dayPicker(days, day, first, (k) => v1.workDetail(days.get(k)), rerender));
-  content.append(inAll(scope, rows, days, day, m.pace, m.measured));
 }
