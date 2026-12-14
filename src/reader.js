@@ -38,7 +38,7 @@ import { scrollReaderMark } from "./brand.js";
 import {
   proofChapter, proofState, onProofChange, setProofEnabled, openCorrections, openBookCorrections,
   importProofreading, exportProofreading, removePackage, openProofPanel, PROOF_ICON, pickAndImport, canPickFiles,
-  prepareExport, exportVia, correctSelection,
+  prepareExport, exportVia, correctSelection, proofTitle, proofTitleStamp,
 } from "./proof.js";
 import { showConfirmSheet } from "./sheets.js";
 import { soulSeaFor, openSoulSea, soulSeaBadge } from "./soulsea.js";
@@ -702,7 +702,8 @@ function renderToc() {
   const inSeries = !!(currentBook?.seriesId && seriesById(currentBook.seriesId));
   const offset = inSeries ? volumeChapterOffset(currentBook) : 0;
   for (let i = 0; i < total; i++) {
-    const entry = flatToc[i];
+    const raw = flatToc[i];
+    const entry = { ...raw, label: proofTitle(currentBook, raw.href, raw.label) };
     const text = entry.label || "Untitled";
     // In a series the row leads with the absolute number, so strip an embedded
     // "Chapter N:" from the title to avoid "96 · Chapter 96: Exile". Standalone
@@ -753,7 +754,7 @@ function renderTocExtras() {
     const b = h(
       "button",
       { dataset: { href: e.href }, class: "toc-item toc-item--extra" },
-      h("span", { class: "toc-item__label" }, (e.label || "Untitled").trim())
+      h("span", { class: "toc-item__label" }, (proofTitle(currentBook, e.href, e.label) || "Untitled").trim())
     );
     b.addEventListener("click", () => {
       displayChapterTop(e.href);
@@ -801,9 +802,9 @@ function highlightToc(href, keepScroll = null) {
 }
 function chapterLabelFor(href) {
   const current = baseHref(href);
-  for (const e of flatToc) if (baseHref(e.href) === current) return e.label || "";
+  for (const e of flatToc) if (baseHref(e.href) === current) return proofTitle(currentBook, e.href, e.label || "") || "";
   // A hidden extra page (notes, contents…) still names itself in the top bar.
-  for (const e of tocExtras) if (baseHref(e.href) === current) return (e.label || "").trim();
+  for (const e of tocExtras) if (baseHref(e.href) === current) return (proofTitle(currentBook, e.href, e.label || "") || "").trim();
   return null;
 }
 // Which ordered list stepping stays within for a given page: the readable
@@ -995,14 +996,16 @@ function injectChapterNav(contents) {
   // Chapter numbers apply to readable chapters only; an extra never gets one.
   // Prefer the label's own embedded number (matches the top bar), with a
   // positional fallback counted over readable chapters so it never drifts.
+  // Labels as Proofreading names them (an accepted title fix), else as the epub does.
+  const labelOf = (e) => proofTitle(currentBook, e?.href, e?.label || "") || "";
   const numFor = (e) => {
     if (!e || isFrontMatter(e.label)) return null;
-    const parsed = parseChapterLabel(e.label);
+    const parsed = parseChapterLabel(labelOf(e));
     const ri = flatToc.findIndex((x) => baseHref(x.href) === baseHref(e.href));
     return parsed.num ?? (ri >= 0 ? ri + 1 + offset : null);
   };
   const curNum = numFor(curEntry);
-  const nextParsed = nextEntry ? parseChapterLabel(nextEntry.label) : { num: null, title: "" };
+  const nextParsed = nextEntry ? parseChapterLabel(labelOf(nextEntry)) : { num: null, title: "" };
   const nextNum = numFor(nextEntry);
   // The end of the current context — the last readable chapter (→ End of
   // book/volume boundary) or the last extra (→ just its own heading).
@@ -1018,7 +1021,7 @@ function injectChapterNav(contents) {
   const labelText = doc.createElement("span");
   labelText.className = "chapter-end__label-text";
   labelText.textContent = curIsExtra
-    ? (curEntry?.label || "").trim() || "Notes"
+    ? labelOf(curEntry).trim() || "Notes"
     : lastChapter
     ? (inSeries ? "End of Vol. " + volumeNumber(seriesById(currentBook.seriesId), currentBook) : "End of book")
     : "End of chapter" + (curNum ? " " + curNum : "");
@@ -1064,7 +1067,7 @@ function injectChapterNav(contents) {
     // afterword…) it shows under a "Notes & extras" kicker with no number.
     const card = doc.createElement("button");
     card.className = "cn-card";
-    const nextRaw = (nextEntry.label || "").trim();
+    const nextRaw = labelOf(nextEntry).trim();
     card.setAttribute(
       "aria-label",
       nextIsExtra
@@ -1319,7 +1322,23 @@ function mountProofControls() {
   });
   el.btnPrev.parentElement.prepend(proofPill);
   onProofChange(renderProofControls);
+  titleStamp = proofTitleStamp();
+  onProofChange(renameChapters);
   renderProofControls();
+}
+
+// An accepted title fix renames its chapter everywhere the reader names it —
+// the top bar, the chapter list, the next-chapter card — not only in its
+// heading; switching Proofreading off brings the epub's names back.
+let titleStamp = "";
+function renameChapters() {
+  const stamp = proofTitleStamp();
+  if (stamp === titleStamp) return;
+  titleStamp = stamp;
+  if (document.getElementById("app").dataset.route !== "reader") return;
+  if (currentHref) updateChapterTitle(currentHref);
+  renderToc();
+  refreshChapterNav();
 }
 
 // What the corrections lists need from the reader: where a suggestion's file

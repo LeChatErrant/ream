@@ -16,6 +16,7 @@ import {
   volumeNumber, displayTitle, furthestLink,
 } from "./reading.js";
 import { openBook } from "./reader.js";
+import { proofTitle } from "./proof.js";
 import { go } from "./router.js";
 
 let chQuery = ""; // current search string (screen-local)
@@ -74,11 +75,13 @@ export function chaptersModel(kind, id) {
       const isCurVol = !!(cur && vol.id === cur.id);
       chs.forEach((e, i) => {
         const { state, pct, furthest, done } = chapterRowState({ vol, e, i, curLocal, isCurVol, finished, f });
-        const { num, title } = chapterDisplay(e, offset + i + 1);
-        items.push({ absNum: num, title, label: e.label, href: e.href, bookId: vol.id, localIndex: i, state, pct, furthest, done });
+        const label = proofTitle(vol, e.href, e.label);
+        const { num, title } = chapterDisplay({ label }, offset + i + 1);
+        items.push({ absNum: num, title, label, href: e.href, bookId: vol.id, localIndex: i, state, pct, furthest, done });
       });
       for (const e of frontMatterEntries(vol)) {
-        extras.push({ title: (e.label || "").trim() || "Untitled", label: e.label, href: e.href, bookId: vol.id, volNum: volumeNumber(s, vol) });
+        const label = proofTitle(vol, e.href, e.label);
+        extras.push({ title: (label || "").trim() || "Untitled", label, href: e.href, bookId: vol.id, volNum: volumeNumber(s, vol) });
       }
     }
     const curItem = items.find((it) => it.state === "current");
@@ -101,11 +104,12 @@ export function chaptersModel(kind, id) {
   const f = furthestLink([b], b);
   const items = chs.map((e, i) => {
     const { state, pct, furthest, done } = chapterRowState({ vol: b, e, i, curLocal, isCurVol: true, finished, f });
-    const { num, title } = chapterDisplay(e, i + 1);
-    return { absNum: num, title, label: e.label, href: e.href, bookId: b.id, localIndex: i, state, pct, furthest, done };
+    const label = proofTitle(b, e.href, e.label);
+    const { num, title } = chapterDisplay({ label }, i + 1);
+    return { absNum: num, title, label, href: e.href, bookId: b.id, localIndex: i, state, pct, furthest, done };
   });
   const extras = frontMatterEntries(b).map((e) => ({
-    title: (e.label || "").trim() || "Untitled", label: e.label, href: e.href, bookId: b.id, volNum: null,
+    title: (proofTitle(b, e.href, e.label) || "").trim() || "Untitled", label: proofTitle(b, e.href, e.label), href: e.href, bookId: b.id, volNum: null,
   }));
   const curItem = items.find((it) => it.state === "current");
   return {

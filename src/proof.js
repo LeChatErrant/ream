@@ -489,6 +489,44 @@ function bookCounts(key) {
 }
 
 /**
+ * A chapter's title as the reader should name it outside the chapter itself
+ * (top bar, chapter lists, the next-chapter card): its accepted title fix
+ * while Proofreading is on, else `label` as the epub's contents have it. A
+ * title fix is made for the chapter's heading, so it's matched by that
+ * fingerprint — or, when the contents label differs from the heading, by the
+ * chapter's file within this book. `href` is the chapter's (spine or contents) href.
+ */
+export function proofTitle(lib, href, label) {
+  if (!enabled || !pkg || !href) return label;
+  const file = String(href).split("#")[0];
+  const key = textKey(label ?? "");
+  let book;
+  let found;
+  for (const f of byFile.get(file.split("/").pop()) || []) {
+    if (f.op !== "title" || !(f.href === file || f.href.endsWith("/" + file) || file.endsWith("/" + f.href))) continue;
+    const exact = f.titleKey === key;
+    if (!exact && f.book !== (book ??= bookKeyFor(lib))) continue;
+    const d = decisionOf(f.id, pkg.decisions);
+    if (d?.status !== "accepted") continue;
+    found = withDecision(f, d).replacement;
+    if (exact) break;
+  }
+  return found ?? label;
+}
+
+/** Changes whenever proofTitle could answer differently (switched on / off, a title fix decided). */
+export function proofTitleStamp() {
+  if (!enabled || !pkg) return "";
+  let s = "on";
+  for (const f of pkg.findings) {
+    if (f.op !== "title") continue;
+    const d = decisionOf(f.id, pkg.decisions);
+    if (d?.status === "accepted") s += "|" + f.id + ":" + (d.replacement ?? "");
+  }
+  return s;
+}
+
+/**
  * Content hook (registered before the chapter-end card is injected): find this
  * chapter's suggestions and mark them. `lib` is the library book, `href` this
  * document's spine href.
