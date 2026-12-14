@@ -2696,6 +2696,7 @@ html { -webkit-tap-highlight-color: transparent; }
 .st-dev__log { margin-top: 6px; }
 .st-dev__entry { padding: 7px 0; border-bottom: 1px solid var(--border-hair); font: 400 12.5px/1.45 var(--font-ui); color: var(--text-secondary); }
 .st-dev__more { width: 100%; margin-top: 10px; }
+.st-books__more { display: block; width: 100%; margin-top: 10px; }
 
 /* Calendar */
 /* Squares grow to fill the width (--weeks columns, 3px apart, after the 10px

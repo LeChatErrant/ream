@@ -46,6 +46,7 @@ const SHELF_MAX = 5; // books listed under a period
 let period = "week"; // question 1's Day / Week / Month / Year
 let offset = 0; // which one: 0 the current, −1 the one before, …
 let win = "12w"; // question 2's window, kept while the app is open
+let listOpen = null; // the scope whose Books / Volumes list is shown in full
 
 /** Opening the screen afresh (not a redraw) starts on this week. */
 export function resetStats2() {
@@ -335,10 +336,28 @@ export function renderScope2(content, scope) {
   content.append(node);
   const inside = all ? v1.perShelf(rows, p.from, p.to) : scope.kind === "series" ? volumesIn(scope.series, rows, p.from, p.to) : [];
   if (inside.length) {
+    // The first few; the rest a tap away, in place (and folded back the same way).
+    const key = scope.kind + ":" + (scope.id ?? "");
+    const open = listOpen === key;
     const list = h("div", { class: "st-books" });
-    for (const e of inside.slice(0, SHELF_MAX)) list.append(v1.bookRow(e, rows, p.from, p.to, day));
-    const more = inside.length > SHELF_MAX ? `+${inside.length - SHELF_MAX} more` : null;
-    content.append(h("section", { class: "st-section" }, v1.label(all ? "Books" : "Volumes", more), list));
+    for (const e of open ? inside : inside.slice(0, SHELF_MAX)) list.append(v1.bookRow(e, rows, p.from, p.to, day));
+    const toggle =
+      inside.length > SHELF_MAX
+        ? h(
+            "button",
+            {
+              type: "button",
+              class: "st-dev__btn st-books__more",
+              "aria-expanded": String(open),
+              onclick: () => {
+                listOpen = open ? null : key;
+                rerender();
+              },
+            },
+            open ? "Show fewer" : `Show all ${inside.length}`
+          )
+        : null;
+    content.append(h("section", { class: "st-section" }, v1.label(all ? "Books" : "Volumes"), list, toggle));
   }
 
   // 2. How you usually read it — on its own, set against nothing above. A

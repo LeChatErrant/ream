@@ -453,3 +453,50 @@ test("stats v2: one page, filtered — everything › a series › a volume, and
   await page.goBack();
   await expect(page.locator("#app")).toHaveAttribute("data-route", "library");
 });
+
+test("stats v2: a long Books list shows the first five, and the rest on a tap", async ({ page }) => {
+  // Six books read today: one more than the list shows at first.
+  await openApp(page);
+  const titles = [
+    "Shadow Slave",
+    "Old Format",
+    "No Contents",
+    "Long Road",
+    "The Lamplighter",
+    "Sneaky Script",
+  ];
+  await importBooks(
+    page,
+    "shadow-slave.epub",
+    "ncx-only.epub",
+    "no-toc.epub",
+    "long.epub",
+    "basic.epub",
+    "scripted.epub"
+  );
+  await expect(tiles(page)).toHaveCount(6);
+  for (const [i, t] of titles.entries()) await seedBookDays(page, t, [0], 10 + i);
+  await page.goto("./");
+  await page.locator("#lib-settings").click();
+  await page.getByRole("tab", { name: "General" }).click();
+  await page.getByRole("switch", { name: /Show reading stats/ }).click();
+  await page.getByRole("radio", { name: "Version 2" }).click();
+  await expect.poll(() => storedStats(page)).toBe("v2");
+  await page.reload();
+  await page.locator("#lib-body .st-strip").click();
+  const screen = page.locator("#stats-screen");
+  await screen.getByRole("tab", { name: "Day" }).click();
+
+  const section = screen.locator(".st-section", { hasText: "Books" });
+  const rows = section.locator(".st-bookrow");
+  await expect(rows).toHaveCount(5);
+  await section.getByRole("button", { name: "Show all 6" }).click();
+  await expect(rows).toHaveCount(6);
+  await expect(section).toContainText("Shadow Slave");
+
+  // Still open on another period; folded back with a tap.
+  await screen.getByRole("tab", { name: "Week" }).click();
+  await expect(rows).toHaveCount(6);
+  await section.getByRole("button", { name: "Show fewer" }).click();
+  await expect(rows).toHaveCount(5);
+});
