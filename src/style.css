@@ -2802,6 +2802,14 @@ button.st-cal__day { cursor: pointer; -webkit-tap-highlight-color: transparent; 
 .st-strip__day.is-today .st-strip__fill { background: var(--text-body); }
 .st-strip__day.is-today .st-strip__dow { color: var(--text-body); }
 .st-strip__day.is-future .st-strip__track { opacity: 0.45; }
+/* Ghost pairs (the Library's strip): last week's same day, faint, beside this
+   week's — one scale for both, so a lone Monday reads against a real week. */
+.st-strip__pair { display: flex; align-items: flex-end; gap: 1.5px; height: 30px; }
+.st-strip__ghost, .st-strip__now { display: block; width: 5px; border-radius: 2px; }
+.st-strip__ghost { background: var(--line-strong); }
+.st-strip__now { background: var(--text-dim); }
+.st-strip__now.is-empty { height: 0; }
+.st-strip__day.is-today .st-strip__now { background: var(--text-body); }
 
 /* The Library's "This week" — the strip's own type and day bars, but open:
    no filled surface, flush with the page's labels, just under the Continue

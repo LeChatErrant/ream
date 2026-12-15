@@ -1048,10 +1048,14 @@ function weekOf(ids = null) {
 
 // One column per day: a faint full-height track (so empty and future days
 // still read as days) with the day's time filled from the bottom, and its
-// initial underneath.
-function weekBars(week) {
+// initial underneath. With `ghost` (last week, Mon → Sun) each day is instead
+// a pair: last week's same day, faint, beside this week's, both on one scale —
+// so a Monday reads against a real week rather than as the week's only bar,
+// and the days ahead still show something.
+function weekBars(week, ghost = null) {
   const day = today();
   const mon = weekStart(day);
+  if (ghost) return ghostBars(week, ghost, mon, day);
   const max = Math.max(...week, 1);
   const bars = h("span", { class: "st-strip__bars", "aria-hidden": "true" });
   week.forEach((ms, i) => {
@@ -1070,9 +1074,36 @@ function weekBars(week) {
   return bars;
 }
 
+function ghostBars(week, ghost, mon, day) {
+  const now = week.map((ms, i) => (addDays(mon, i) > day ? 0 : ms));
+  const max = Math.max(...now, ...ghost, 1);
+  const pc = (ms) => (ms > 0 ? Math.max(10, Math.round((ms / max) * 100)) : 0);
+  const bars = h("span", { class: "st-strip__bars", "aria-hidden": "true" });
+  now.forEach((ms, i) => {
+    const k = addDays(mon, i);
+    const cls = k === day ? " is-today" : k > day ? " is-future" : "";
+    const was = pc(ghost[i]);
+    const is = pc(ms);
+    bars.append(
+      h(
+        "span",
+        { class: "st-strip__day" + cls },
+        h(
+          "span",
+          { class: "st-strip__pair" },
+          h("span", { class: "st-strip__ghost", style: `height:${was}%` }),
+          is ? h("span", { class: "st-strip__now", style: `height:${is}%` }) : h("span", { class: "st-strip__now is-empty" })
+        ),
+        h("span", { class: "st-strip__dow" }, "MTWTFSS"[i])
+      )
+    );
+  });
+  return bars;
+}
+
 // `key` (the Library's open strip) follows the value with what it measures —
 // "1 h this week" — and drops the card's filled surface.
-function stripButton(value, sub, week, onclick, key = null) {
+function stripButton(value, sub, week, onclick, key = null, ghost = null) {
   return h(
     "button",
     { class: "st-strip" + (key ? " st-strip--open" : ""), onclick, "aria-label": "Reading stats" },
@@ -1082,14 +1113,14 @@ function stripButton(value, sub, week, onclick, key = null) {
       h("span", { class: "st-strip__v" }, value, key ? h("span", { class: "st-strip__k" }, key) : null),
       sub ? h("span", { class: "st-strip__ref" }, sub) : null
     ),
-    week ? weekBars(week) : null,
+    week ? weekBars(week, ghost) : null,
     h("span", { class: "st-strip__chev" }, svg(ICON.chevron))
   );
 }
 
 /**
  * The Library's "This week" strip: this week's reading time against last
- * week's, and a bar per day. Taps through to the overall stats screen. Open
+ * week's, and a pair of bars per day (last week's faint, this week's). Taps through to the overall stats screen. Open
  * (no card) under the Continue card, so Continue stays the one raised card.
  */
 export function weekStrip() {
@@ -1098,12 +1129,15 @@ export function weekStrip() {
   const total = week.reduce((a, b) => a + b, 0);
   const lw = addDays(mon, -7);
   const last = sumRange(days, lw, addDays(lw, 6)).ms;
+  const lastWeek = [];
+  for (let i = 0; i < 7; i++) lastWeek.push(days.get(addDays(lw, i))?.ms || 0);
   return stripButton(
     total >= MIN_DAY_MS ? formatDuration(total) : "Nothing yet",
     last >= MIN_DAY_MS ? `Last week ${formatDuration(last)}` : "",
     week,
     () => go({ route: "stats", kind: "all" }),
-    "this week"
+    "this week",
+    lastWeek
   );
 }
 

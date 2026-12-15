@@ -538,3 +538,40 @@ test("stats v2: a volume begun in the period fills from 0, and a glance isn't li
   await expect(volumes.first()).toContainText("+100%");
   await expect(volumes.first().locator(".st-bookrow__was")).toHaveAttribute("style", /width:\s*0(\.00)?%/);
 });
+
+test("the Library's week strip pairs each day with last week's", async ({ page }) => {
+  await openApp(page);
+  await importBook(page, "long.epub", "Long Road");
+  await startReading(page, "Long Road");
+  await leaveReader(page);
+  await seedReading(page); // 30 min every day before today, 10 min today
+
+  await page.locator("#lib-settings").click();
+  await page.getByRole("tab", { name: "General" }).click();
+  const sw = page.getByRole("switch", { name: /Show reading stats/ });
+  await sw.click();
+  await expect(sw).toHaveAttribute("aria-checked", "true");
+  await page.goBack();
+  const strip = page.locator("#lib-body .st-strip");
+  await expect(strip).toBeVisible();
+  await page.reload(); // the seeded rows are read at start-up
+  await expect(strip.locator(".st-strip__v")).not.toHaveText("Nothing yet");
+  const pairs = strip.locator(".st-strip__pair");
+  await expect(pairs).toHaveCount(7);
+
+  // Last week read every day, so every day — the ones ahead too — has its ghost,
+  // full height (30 min is the most of either week).
+  const ghosts = strip.locator(".st-strip__ghost");
+  await expect(ghosts).toHaveCount(7);
+  for (const h of await ghosts.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height)))
+    expect(h).toBeCloseTo(30, 0);
+
+  // This week's bars stop at today (days turn at 4 AM): today's 10 min is a
+  // third of a 30 min day, the days ahead have none.
+  const now = new Date(Date.now() - 4 * 3600000);
+  const todayIdx = (now.getDay() + 6) % 7;
+  await expect(strip.locator(".st-strip__now:not(.is-empty)")).toHaveCount(todayIdx + 1);
+  await expect(strip.locator(".st-strip__now.is-empty")).toHaveCount(6 - todayIdx);
+  const today = strip.locator(".st-strip__day.is-today .st-strip__now");
+  expect((await today.boundingBox()).height).toBeCloseTo(10, 0);
+});
