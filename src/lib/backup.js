@@ -400,9 +400,8 @@ export function backupFileName(kind, now = new Date()) {
 /** Days between two times, rounded down. */
 export const daysSince = (at, now = Date.now()) => Math.max(0, Math.floor((now - at) / 86400000));
 
+/** The Library reminds at most this often: so long since the last backup (or since the first book came in). */
 export const REMIND_AFTER_DAYS = 14;
-/** So many chapters read since the last backup: remind, however recent it is. */
-export const REMIND_AFTER_CHAPTERS = 20;
 
 /** Chapters marked read, over every book's progress record. */
 export const doneChapters = (progress = []) =>
@@ -426,10 +425,12 @@ export function uncoveredBooks(books = [], lastFull = null) {
 /**
  * Where backups stand, and whether to remind. `last`: { full?, data? }, each
  * { at, bytes, ids?, done? } (done: chapters read when it was made).
- * reason: "never" (no backup yet), "books" (books in no full backup),
- * "reading" (REMIND_AFTER_CHAPTERS read since), "time" (REMIND_AFTER_DAYS and
- * some reading since) — or null when nothing is due. Nothing read and nothing
- * added since the last backup: never due, however old it is.
+ * The reminder comes every REMIND_AFTER_DAYS, no sooner — a book just imported
+ * is one its owner still has, so it's no reason on its own. reason: "never"
+ * (no backup yet, and the oldest book came in that long ago), "time" (the last
+ * backup is that old and something changed since: reading, or a book not in
+ * it) — or null. `uncovered` and `chapters` describe where things stand, for
+ * the Backup card; they don't make a backup due.
  * @returns {{ due: boolean, reason: string|null, at: number|null, uncovered: Array, chapters: number|null, touched: number }}
  */
 export function backupStatus({ last = {}, books = [], progress = [], now = Date.now() } = {}) {
@@ -438,12 +439,11 @@ export function backupStatus({ last = {}, books = [], progress = [], now = Date.
   const uncovered = at ? uncoveredBooks(books, last.full) : [];
   const chapters = newest?.done != null ? Math.max(0, doneChapters(progress) - newest.done) : null;
   const touched = at ? progress.filter((p) => (p?.updatedAt || 0) > at).length : 0;
+  const since = at ?? Math.min(...books.map((b) => b.addedAt || now));
   let reason = null;
-  if (!books.length) reason = null;
+  if (!books.length || daysSince(since, now) < REMIND_AFTER_DAYS) reason = null;
   else if (!at) reason = "never";
-  else if (uncovered.length) reason = "books";
-  else if (chapters != null && chapters >= REMIND_AFTER_CHAPTERS) reason = "reading";
-  else if (daysSince(at, now) >= REMIND_AFTER_DAYS && (chapters || touched)) reason = "time";
+  else if (chapters || touched || uncovered.length) reason = "time";
   return { due: !!reason, reason, at, uncovered, chapters, touched };
 }
 

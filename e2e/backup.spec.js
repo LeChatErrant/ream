@@ -104,16 +104,13 @@ test.describe("backup", () => {
     await noPicker(page);
     await openApp(page);
     await importBook(page, "basic.epub", "The Lamplighter");
-    // No backup yet: the Library reminds, and the reminder opens Storage.
-    await expect(page.locator("#backup-note")).toBeVisible();
-    await expect(page.locator("#backup-note-text")).toHaveText("Your books live only on this device");
-    await expect(page.locator("#backup-note-cta")).toHaveText("Back up");
+    // Just imported: no reminder (that comes two weeks on — see below).
+    await expect(page.locator("#backup-note")).toBeHidden();
     await readABit(page, "The Lamplighter");
     const [before] = await dump(page, "progress");
     expect(before).toBeTruthy();
 
-    await page.locator("#backup-note").click();
-    await expect(page.getByRole("tab", { name: "Storage" })).toHaveAttribute("aria-selected", "true");
+    await openStorage(page);
     await expect(page.locator("[data-key='backup:status']")).toContainText("Not backed up yet");
     const path = await backUp(page, "full", testInfo);
     await expect(page.locator("[data-key='backup:status']")).toContainText("Backed up today");
@@ -535,19 +532,59 @@ test.describe("restore", () => {
   });
 });
 
-test("a book imported after the last full backup is called out", async ({ page }, testInfo) => {
+test("a book imported after the last full backup is called out in Storage, not nagged about", async ({
+  page,
+}, testInfo) => {
   await noPicker(page);
   await openApp(page);
   await importBook(page, "basic.epub", "The Lamplighter");
   await openStorage(page);
   await backUp(page, "full", testInfo);
   await page.goBack();
-  await expect(page.locator("#backup-note")).toBeHidden();
   await importBook(page, "long.epub", "Long Road");
-  await expect(page.locator("#backup-note-text")).toHaveText("“Long Road” isn’t in any backup");
-  await expect(page.locator("#backup-note-cta")).toHaveText("Back up now");
+  // Whoever imported it still has the file: the Library doesn't remind.
+  await expect(page.locator("#backup-note")).toBeHidden();
+  await openStorage(page);
+  await expect(page.locator("[data-key='backup:why']")).toContainText("“Long Road” isn’t in any backup yet");
+});
+
+test("the Library reminds every two weeks, not sooner", async ({ page, allowedErrors }, testInfo) => {
+  const day = 86400000;
+  // The fake clock is a script Playwright injects into every frame; the
+  // Settings preview's sandbox refuses it (as it should any script).
+  allowedErrors.push(/Blocked script execution in 'about:srcdoc'/);
+  await page.clock.install();
+  await page.clock.resume(); // real time flows; setSystemTime jumps ahead
+  const later = async (days) => {
+    await page.clock.setSystemTime((await page.evaluate(() => Date.now())) + days * day);
+    // Back to the Library, which checks again.
+    await page.locator("#lib-settings").click();
+    await expect(page.locator("#app")).toHaveAttribute("data-route", "settings");
+    await page.goBack();
+    await expect(page.locator("#app")).toHaveAttribute("data-route", "library");
+  };
+  await noPicker(page);
+  await openApp(page);
+  await importBook(page, "basic.epub", "The Lamplighter");
+  await expect(page.locator("#backup-note")).toBeHidden();
+  await later(13);
+  await expect(page.locator("#backup-note")).toBeHidden();
+  // Two weeks since the first book, and never backed up.
+  await later(2);
+  await expect(page.locator("#backup-note-text")).toHaveText("Your books live only on this device");
+  await expect(page.locator("#backup-note-cta")).toHaveText("Back up");
   // A call to action: the action is drawn as a pill, not as more footer text.
   await expect(page.locator("#backup-note-cta")).toHaveCSS("border-radius", "999px");
   await page.locator("#backup-note").click();
-  await expect(page.locator("[data-key='backup:why']")).toContainText("“Long Road” isn’t in any backup yet");
+  await expect(page.getByRole("tab", { name: "Storage" })).toHaveAttribute("aria-selected", "true");
+  await backUp(page, "full", testInfo);
+  await page.goBack();
+  await expect(page.locator("#backup-note")).toBeHidden();
+  // Something new since, but not two weeks yet: no reminder.
+  await importBook(page, "long.epub", "Long Road");
+  await later(10);
+  await expect(page.locator("#backup-note")).toBeHidden();
+  await later(5);
+  await expect(page.locator("#backup-note-text")).toHaveText("Last backup 2 weeks ago");
+  await expect(page.locator("#backup-note-cta")).toHaveText("Back up now");
 });

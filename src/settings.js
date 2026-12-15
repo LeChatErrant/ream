@@ -197,8 +197,8 @@ export function openSettingsTab(id) {
   go({ route: "settings" });
 }
 
-// The Library footer's reminder: shown while a backup is due — none yet, books
-// in no backup, a lot read since, or two weeks and some reading since
+// The Library footer's reminder: every two weeks at most — two weeks since the
+// last backup (or the first book, with none yet), if anything changed since
 // (src/lib/backup.js backupStatus). It opens Storage.
 export function refreshBackupNote() {
   const st = backupState();
@@ -827,15 +827,13 @@ function storageSections() {
 const notBacked = (u) => (u.length === 1 ? `“${u[0].title}” isn’t in any backup` : `${u.length} books aren’t in any backup`);
 function dueLine(st) {
   if (st.reason === "never") return ["Your books live only on this device", "Back up"];
-  if (st.reason === "books") return [notBacked(st.uncovered), "Back up now"];
-  if (st.reason === "reading") return [`${st.chapters} chapters read since your last backup`, "Back up now"];
   return [`Last backup ${agoLabel(st.at)}`, "Back up now"];
 }
+// The card says where things stand, due or not.
 function statusLine(st, latest) {
-  if (st.reason === "never") return "Your books and reading live only on this device.";
-  if (st.reason === "books") return `${notBacked(st.uncovered)} yet — back up Everything.`;
-  if (st.reason === "reading") return `${st.chapters} chapters read since then.`;
-  if (st.reason === "time") return "Back up again to keep your latest reading safe.";
+  if (!st.at) return "Your books and reading live only on this device.";
+  if (st.uncovered.length) return `${notBacked(st.uncovered)} yet — back up Everything.`;
+  if (st.due) return "Back up again to keep your latest reading safe.";
   if (!latest) return "Nothing to back up yet.";
   // The size is on the kind's own tile, below.
   const what = latest.kind === KIND.full ? "Everything" : "Reading only";
@@ -1011,7 +1009,9 @@ function progressBar() {
 function backupSection() {
   const { full: lastFull, data: lastData } = lastBackup();
   const st = backupState();
-  const { at, due } = st;
+  const { at } = st;
+  // The card's shield: anything not in a backup, or the reminder due.
+  const due = !at || st.uncovered.length > 0 || st.due;
   // What each kind would weigh: Everything is the whole library plus the
   // reading data (the safety copies stay out); Reading only, that data and the
   // books' details. Stored uncompressed, so close to the file's real size.

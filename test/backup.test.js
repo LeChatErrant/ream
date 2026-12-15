@@ -15,7 +15,7 @@ import {
   doneChapters,
   previewRestore,
   chooseFrom,
-  REMIND_AFTER_CHAPTERS,
+  REMIND_AFTER_DAYS,
   agoLabel,
   safeName,
   snapshotsToKeep,
@@ -332,16 +332,22 @@ describe("backupStatus", () => {
     expect(doneChapters([read("a", 3), { bookId: "b", chapters: { x: { done: false } } }, {}])).toBe(3);
   });
 
-  it("nothing to back up without books; never backed up is due", () => {
+  it("nothing to back up without books; never backed up is due two weeks after the first book", () => {
     expect(backupStatus({ books: [], now }).due).toBe(false);
     expect(backupStatus({ books: lib, now })).toMatchObject({ due: true, reason: "never" });
+    const fresh = [book("a", { addedAt: now - day })];
+    expect(backupStatus({ books: fresh, now }).due).toBe(false);
+    expect(backupStatus({ books: fresh, now: now + REMIND_AFTER_DAYS * day }).reason).toBe("never");
   });
 
-  it("books in no full backup are due — by the ids kept, else by when they were added", () => {
+  it("books in no full backup are told — by the ids kept, else by when added — but not due before two weeks", () => {
     const full = { at: now - day, ids: ["a"], done: 0 };
     const st = backupStatus({ last: { full }, books: lib, now });
-    expect(st).toMatchObject({ due: true, reason: "books" });
+    expect(st).toMatchObject({ due: false, reason: null });
     expect(st.uncovered.map((b) => b.id)).toEqual(["b"]);
+    expect(backupStatus({ last: { full: { ...full, at: now - 20 * day } }, books: lib, now }).reason).toBe(
+      "time"
+    );
     const old = { at: now - day }; // a record from before ids were kept
     const late = book("c", { addedAt: now - 1000 });
     expect(uncoveredBooks([...lib, late], old).map((b) => b.id)).toEqual(["c"]);
@@ -351,22 +357,15 @@ describe("backupStatus", () => {
     ).toHaveLength(2);
   });
 
-  it("a lot read since is due however recent; two weeks needs some reading since", () => {
+  it("due only two weeks on, and only with something new since", () => {
     const full = (at, done) => ({ full: { at, ids: ["a", "b"], done } });
+    // A lot read, but a day ago: not due.
     expect(
-      backupStatus({
-        last: full(now - day, 0),
-        books: lib,
-        progress: [read("a", REMIND_AFTER_CHAPTERS)],
-        now,
-      })
+      backupStatus({ last: full(now - day, 0), books: lib, progress: [read("a", 50)], now })
     ).toMatchObject({
-      reason: "reading",
-      chapters: REMIND_AFTER_CHAPTERS,
+      due: false,
+      chapters: 50,
     });
-    expect(backupStatus({ last: full(now - day, 0), books: lib, progress: [read("a", 3)], now }).due).toBe(
-      false
-    );
     // Two weeks, nothing read since: not due.
     expect(
       backupStatus({ last: full(now - 20 * day, 3), books: lib, progress: [read("a", 3)], now }).due
