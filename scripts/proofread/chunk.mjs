@@ -52,6 +52,8 @@ for (const file of (await readdir(dir)).sort((a, b) => a.localeCompare(b, 'en', 
     c.paras.forEach((p, i) => {
       const del = fixes.find((f) => f.op === 'delete-paras' && i >= f.para && i <= f.paraEnd)
       if (del) return lines.push(`[${i}] ⟨already removed: ${del.note}⟩`)
+      const join = fixes.find((f) => f.alsoDelete === i)
+      if (join) return lines.push(`[${i}] ⟨already joined into ¶${join.para}⟩`)
       let t = p
       for (const f of fixes.filter((f) => f.para === i && f.op === 'replace')) t = t.replace(f.original, f.replacement)
       lines.push(`[${i}] ${t.replace(/\s*\n\s*/g, ' ')}`)

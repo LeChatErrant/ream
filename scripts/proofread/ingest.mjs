@@ -76,9 +76,14 @@ for (const file of (await readdir(dir)).filter((f) => f.endsWith('.json')).sort(
       g.paraEnd ??= g.para
       if (!c.paras[g.para] || !c.paras[g.paraEnd]) return { ...g, invalid: 'no such paragraph' }
       g.original = c.paras.slice(g.para, g.paraEnd + 1).join('\n\n')
-      for (const a of auto.values())
+      for (const a of auto.values()) {
         if (a.book === slug && a.href === g.href && a.op === 'delete-paras' && a.para <= g.para && a.paraEnd >= g.paraEnd)
           return { ...g, invalid: `already covered by ${a.id}` }
+        // A sentence cut across two paragraphs: the automatic join already pulls this
+        // one into the paragraph before (agents saw both, so it looked doubled).
+        if (a.book === slug && a.href === g.href && a.alsoDelete != null && a.alsoDelete >= g.para && a.alsoDelete <= g.paraEnd)
+          return { ...g, invalid: `joined by ${a.id}` }
+      }
       return g
     }
     g.op = 'replace'
