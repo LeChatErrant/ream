@@ -589,7 +589,8 @@ function perShelf(rows, from, to) {
     per.get(e.key).ms += r.ms;
     if (r.bf) per.get(e.key).est += r.ms;
   }
-  return [...per.values()].sort((a, b) => b.ms - a.ms);
+  // Under a minute is a glance (a book opened and shut), not reading: "0 min".
+  return [...per.values()].filter((e) => e.ms >= MIN_DAY_MS).sort((a, b) => b.ms - a.ms);
 }
 
 // Week / Month / Year / All — switching starts the new tab on its current period.
@@ -784,18 +785,35 @@ function bookRow(e, rows, from, to, day) {
   const counted = vols.filter((b) => b.wordCount);
   const avg = counted.length ? counted.reduce((n, b) => n + b.wordCount, 0) / counted.length : 0;
   const total = vols.reduce((n, b) => n + (b.wordCount || avg), 0);
-  let inPeriod = 0;
-  let after = 0;
+  // Per volume: words credited before, in and after the period, and when it
+  // was last read. The bar runs from where it stood when the period began to
+  // where it stood at its end — now, less what was read since.
+  const per = new Map(vols.map((b) => [b.id, { before: false, inPeriod: 0, after: 0 }]));
   const lastDay = new Map(); // bookId → last day with words
   for (const r of rows) {
-    if (!ids.has(r.bookId) || !(r.words > 0)) continue;
-    if (r.day >= from && r.day <= to) inPeriod += r.words;
-    else if (r.day > to && r.day <= day) after += r.words;
+    const x = per.get(r.bookId);
+    if (!x) continue;
+    if (r.day < from && r.ms > 0) x.before = true;
+    if (!(r.words > 0)) continue;
+    if (r.day >= from && r.day <= to) x.inPeriod += r.words;
+    else if (r.day > to && r.day <= day) x.after += r.words;
     if (!lastDay.has(r.bookId) || r.day > lastDay.get(r.bookId)) lastDay.set(r.bookId, r.day);
   }
-  const nowFrac = total ? vols.reduce((n, b) => n + wordsRead(b), 0) / total : 0;
-  const endFrac = Math.max(0, Math.min(1, nowFrac - after / total || 0));
-  const startFrac = Math.max(0, endFrac - (total ? inPeriod / total : 0));
+  let start = 0;
+  let end = 0;
+  for (const b of vols) {
+    const x = per.get(b.id);
+    const size = b.wordCount || avg;
+    const e = Math.max(0, Math.min(size, wordsRead(b) - x.after));
+    // The credited words fall a little short of the progress (front matter,
+    // a skipped page…). A volume first opened in the period, whose reading in
+    // it accounts for most of where it got to, was begun in it: from 0.
+    const begun = !x.before && x.inPeriod >= e / 2;
+    start += begun ? 0 : Math.max(0, e - x.inPeriod);
+    end += e;
+  }
+  const endFrac = total ? Math.min(1, end / total) : 0;
+  const startFrac = total ? Math.min(endFrac, start / total) : 0;
   const pc = (x) => `${(x * 100).toFixed(2)}%`;
 
   // Volumes finished in the period: done now, last read in it.

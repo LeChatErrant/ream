@@ -385,7 +385,7 @@ function volumesIn(s, rows, from, to) {
   const out = [];
   for (const b of seriesVolumes(s)) {
     const x = per.get(b.id);
-    if (!x) continue;
+    if (!x || x.ms < v1.MIN_DAY_MS) continue; // a glance, not reading (see perShelf)
     const name = stripVolume(displayTitle(b));
     out.push({ key: "b:" + b.id, kind: "book", id: b.id, title: `Vol. ${volumeNumber(s, b)}${name ? " · " + name : ""}`, cover: b, ...x });
   }

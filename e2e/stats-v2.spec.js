@@ -342,9 +342,10 @@ test("stats v2: estimated (backfilled) time is shown, and marked as such", async
 
 // Reading rows for the books whose title contains `title`, `min` minutes a day
 // on each of `daysAgo` (1 = yesterday), as the tracker stores them.
-async function seedBookDays(page, title, daysAgo, min) {
+// `share`: the part of the book's words credited across those days (0 by default).
+async function seedBookDays(page, title, daysAgo, min, share = 0) {
   await page.evaluate(
-    ({ title, daysAgo, min }) =>
+    ({ title, daysAgo, min, share }) =>
       new Promise((resolve, reject) => {
         const req = indexedDB.open("webnovel-reader");
         req.onerror = () => reject(req.error);
@@ -352,7 +353,8 @@ async function seedBookDays(page, title, daysAgo, min) {
           const db = req.result;
           const get = db.transaction("books").objectStore("books").getAll();
           get.onsuccess = () => {
-            const bookId = get.result.find((b) => b.title.includes(title)).id;
+            const book = get.result.find((b) => b.title.includes(title));
+            const bookId = book.id;
             const pad = (n) => String(n).padStart(2, "0");
             const key = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
             const today = new Date(Date.now() - 4 * 3600000);
@@ -368,7 +370,7 @@ async function seedBookDays(page, title, daysAgo, min) {
                 bookId,
                 ms,
                 paceMs: ms,
-                words: 0,
+                words: Math.round(((book.wordCount || 0) * share) / daysAgo.length),
                 chapters: 1,
                 sessions: 1,
                 best: ms,
@@ -383,7 +385,7 @@ async function seedBookDays(page, title, daysAgo, min) {
           };
         };
       }),
-    { title, daysAgo, min }
+    { title, daysAgo, min, share }
   );
 }
 
@@ -499,4 +501,40 @@ test("stats v2: a long Books list shows the first five, and the rest on a tap", 
   await expect(rows).toHaveCount(6);
   await section.getByRole("button", { name: "Show fewer" }).click();
   await expect(rows).toHaveCount(5);
+});
+
+test("stats v2: a volume begun in the period fills from 0, and a glance isn't listed", async ({ page }) => {
+  // Vol. 1 first read today, to the end — though the words credited fall 10 %
+  // short of it. Vol. 2 (already marked read) only opened, for 20 seconds.
+  await openApp(page);
+  await importBooks(page, "vol1.epub", "vol2.epub");
+  await page.locator("#suggest-group").click();
+  await expect(tiles(page)).toHaveCount(1);
+  await tile(page, "Ember Saga").locator(".tile__cover").click();
+  const vrows = page.locator("#info-screen .vrow");
+  for (const i of [0, 1]) {
+    await longPress(page, vrows.nth(i));
+    await page.locator("#volume-card .text-btn", { hasText: "Mark as read" }).click();
+    await expect(vrows.nth(i)).toContainText("finished");
+  }
+  await seedBookDays(page, "Vol. 1", [0], 30, 0.9);
+  await seedBookDays(page, "Vol. 2", [0], 1 / 3);
+  await page.goto("./");
+  await page.locator("#lib-settings").click();
+  await page.getByRole("tab", { name: "General" }).click();
+  await page.getByRole("switch", { name: /Show reading stats/ }).click();
+  await page.getByRole("radio", { name: "Version 2" }).click();
+  await expect.poll(() => storedStats(page)).toBe("v2");
+  await page.reload();
+  await page.locator("#lib-body .st-strip").click();
+  const screen = page.locator("#stats-screen");
+  await screen.getByRole("tab", { name: "Day" }).click();
+  await screen.locator(".st-bookrow", { hasText: "Ember Saga" }).click();
+  await expect(screen.locator(".st-book__title")).toHaveText("Ember Saga");
+
+  const volumes = screen.locator(".st-section", { hasText: "Volumes" }).locator(".st-bookrow");
+  await expect(volumes).toHaveCount(1);
+  await expect(volumes.first()).toContainText("Vol. 1");
+  await expect(volumes.first()).toContainText("+100%");
+  await expect(volumes.first().locator(".st-bookrow__was")).toHaveAttribute("style", /width:\s*0(\.00)?%/);
 });
