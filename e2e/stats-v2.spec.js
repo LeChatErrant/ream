@@ -539,7 +539,7 @@ test("stats v2: a volume begun in the period fills from 0, and a glance isn't li
   await expect(volumes.first().locator(".st-bookrow__was")).toHaveAttribute("style", /width:\s*0(\.00)?%/);
 });
 
-test("the Library's week strip pairs each day with last week's", async ({ page }) => {
+test("the week strips pair each day with last week's", async ({ page }) => {
   await openApp(page);
   await importBook(page, "long.epub", "Long Road");
   await startReading(page, "Long Road");
@@ -574,4 +574,11 @@ test("the Library's week strip pairs each day with last week's", async ({ page }
   await expect(strip.locator(".st-strip__now.is-empty")).toHaveCount(6 - todayIdx);
   const today = strip.locator(".st-strip__day.is-today .st-strip__now");
   expect((await today.boundingBox()).height).toBeCloseTo(10, 0);
+
+  // The book's own card on its info page pairs its days the same way.
+  await tile(page, "Long Road").locator(".tile__cover").click();
+  const card = page.locator("#info-screen [aria-label='Reading stats']");
+  await expect(card.locator(".st-strip__pair")).toHaveCount(7);
+  await expect(card.locator(".st-strip__ghost")).toHaveCount(7);
+  await expect(card.locator(".st-strip__now:not(.is-empty)")).toHaveCount(todayIdx + 1);
 });

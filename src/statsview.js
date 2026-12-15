@@ -1024,26 +1024,39 @@ function statsCard(kind, id) {
   const ids = idsOf(scope);
   const rows = statRows(ids);
   const ms = rows.reduce((n, r) => n + r.ms, 0);
-  // Same anatomy as the Library's "This week" strip; the week chart only
-  // shows when this book/series was read this week. Underneath, this week's
+  // Same anatomy as the Library's "This week" strip, ghost pairs included;
+  // the week chart only shows when this book/series was read this week or last. Underneath, this week's
   // time (or when you last read it) — what was read, never what's left.
-  const { week } = weekOf(ids);
+  const { week, lastWeek } = weekOf(ids);
   const weekMs = week.reduce((a, b) => a + b, 0);
   const last = rows.reduce((d, r) => (r.ms > 0 && r.day > d ? r.day : d), "");
   const sub = weekMs >= MIN_DAY_MS ? `${formatDuration(weekMs)} this week` : last ? `Last read ${formatDay(last, today())}` : "Nothing read yet";
   return [
     h("div", { class: "lib-label info-statslabel" }, "Reading stats"),
-    stripButton(ms >= MIN_DAY_MS ? `${formatDuration(ms)} read` : "Just started", sub, week.some(Boolean) ? week : null, () => go({ route: "stats", kind, id })),
+    stripButton(
+      ms >= MIN_DAY_MS ? `${formatDuration(ms)} read` : "Just started",
+      sub,
+      week.some(Boolean) || lastWeek.some(Boolean) ? week : null,
+      () => go({ route: "stats", kind, id }),
+      null,
+      lastWeek
+    ),
   ];
 }
 
-// This reading week (Mon → Sun) as ms per day, for the given books (or all).
+// This reading week and the one before (Mon → Sun) as ms per day, for the
+// given books (or all).
 function weekOf(ids = null) {
   const days = byDay(statRows(ids));
   const mon = weekStart(today());
+  const lw = addDays(mon, -7);
   const week = [];
-  for (let i = 0; i < 7; i++) week.push(days.get(addDays(mon, i))?.ms || 0);
-  return { days, mon, week };
+  const lastWeek = [];
+  for (let i = 0; i < 7; i++) {
+    week.push(days.get(addDays(mon, i))?.ms || 0);
+    lastWeek.push(days.get(addDays(lw, i))?.ms || 0);
+  }
+  return { days, mon, week, lastWeek };
 }
 
 // One column per day: a faint full-height track (so empty and future days
@@ -1125,12 +1138,9 @@ function stripButton(value, sub, week, onclick, key = null, ghost = null) {
  */
 export function weekStrip() {
   if (!hasAnyStats()) return null;
-  const { days, mon, week } = weekOf();
+  const { week, lastWeek } = weekOf();
   const total = week.reduce((a, b) => a + b, 0);
-  const lw = addDays(mon, -7);
-  const last = sumRange(days, lw, addDays(lw, 6)).ms;
-  const lastWeek = [];
-  for (let i = 0; i < 7; i++) lastWeek.push(days.get(addDays(lw, i))?.ms || 0);
+  const last = lastWeek.reduce((a, b) => a + b, 0);
   return stripButton(
     total >= MIN_DAY_MS ? formatDuration(total) : "Nothing yet",
     last >= MIN_DAY_MS ? `Last week ${formatDuration(last)}` : "",
