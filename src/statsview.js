@@ -781,7 +781,6 @@ function yardsticks(days, day, uw, um) {
 // from the words read since, so a past period shows where you were then.
 function bookRow(e, rows, from, to, day) {
   const vols = e.kind === "series" ? seriesVolumes(seriesById(e.id)) : [bookById(e.id)];
-  const ids = new Set(vols.map((b) => b.id));
   const counted = vols.filter((b) => b.wordCount);
   const avg = counted.length ? counted.reduce((n, b) => n + b.wordCount, 0) / counted.length : 0;
   const total = vols.reduce((n, b) => n + (b.wordCount || avg), 0);
