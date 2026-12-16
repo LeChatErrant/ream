@@ -17,7 +17,7 @@ import {
 } from "./reading.js";
 import { openBook } from "./reader.js";
 import { proofTitle } from "./proof.js";
-import { go } from "./router.js";
+import { go, backTarget } from "./router.js";
 
 let chQuery = ""; // current search string (screen-local)
 let chVolFilter = null; // volume id to filter to, or null for the whole story
@@ -271,7 +271,7 @@ export function renderChapters(kind, id, volId) {
     h(
       "div",
       { class: "ch-bar" },
-      h("button", { class: "ch-bar__icon", "aria-label": "Back", onclick: () => history.back() }, svg(ICON.back)),
+      h("button", { class: "ch-bar__icon", "aria-label": "Back", onclick: () => go(backTarget()) }, svg(ICON.back)),
       h("div", { class: "ch-bar__titles" }, h("div", { class: "ch-bar__title" }, "Chapters"), context),
       sortBtn
     )

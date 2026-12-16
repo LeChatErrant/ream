@@ -39,7 +39,7 @@ import "./wide.css";
 import { el, collectRefs, WIDE } from "./dom.js";
 import { books, loadState, putProgress } from "./state.js";
 import { kvGet, kvDelete } from "./db.js";
-import { go, closeOverlay, overlayOpen, renderCurrentRoute } from "./router.js";
+import { go, closeOverlay, overlayOpen, renderCurrentRoute, startRouter } from "./router.js";
 import {
   renderLibrary, setLibFilter, exitSelection, isSelecting, confirmGrouping, confirmDeleteSelection, selectAll, openSelectionMenu,
 } from "./library.js";
@@ -233,7 +233,7 @@ async function migrateLegacy() {
   } catch (err) {
     console.warn("State load failed:", err);
   }
-  go({ route: "library" }, false);
+  startRouter();
   // Back from dropbox.com with a sign-in to finish (src/cloud.js).
   finishCloudSignIn().then((r) => r && cloudSignedIn(r));
   refreshInstallNote();

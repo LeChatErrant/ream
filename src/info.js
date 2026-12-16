@@ -558,7 +558,7 @@ function pickSeriesFor(book, place) {
       label: `Add to “${s.name}”`,
       onClick: async () => {
         await addBookToSeries(book.id, s.id);
-        go({ route: "info", kind: "series", id: s.id }, false);
+        go({ route: "info", kind: "series", id: s.id });
       },
     })),
     place

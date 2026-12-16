@@ -30,7 +30,7 @@ import {
   chapterProgress, bookPercent, volumeChapterOffset, volumeNumber, nextVolume,
   seriesVolumes, displayTitle, absChapterNum, volumeFirstAbs, volumeLastAbs,
 } from "./reading.js";
-import { go, openInfo, openSeries } from "./router.js";
+import { go, openInfo, openSeries, watchActivation } from "./router.js";
 import { addVolumeToSeries, chaptersWithSpine } from "./import.js";
 import { dbPut } from "./db.js";
 import { PDF_CHAPTERS_VERSION, remapPdfProgress } from "./lib/pdf.js";
@@ -377,7 +377,7 @@ export async function openBook(id, { withDrawer = false, startHref = null, atHre
   const lib = bookById(id);
   if (!lib) return;
   currentBook = lib;
-  go({ route: "reader", id }, true);
+  go({ route: "reader", id });
   await renderReader(lib, startHref, atHref);
   if (withDrawer) openDrawer();
 }
@@ -501,6 +501,8 @@ export async function renderReader(lib, startHref = null, atHref = null) {
   rendition.hooks.content.register(prepareChrome);
   rendition.hooks.content.register(injectChapterNav);
   rendition.hooks.content.register(forwardChapterKeys);
+  // A tap on the page is a user activation too (router.js: when history may grow).
+  rendition.hooks.content.register((contents) => watchActivation(contents.document));
 
   el.btnPrev.disabled = el.rbPrev.disabled = false;
   el.btnNext.disabled = el.rbNext.disabled = false;

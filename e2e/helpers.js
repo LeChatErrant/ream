@@ -36,6 +36,28 @@ export const test = base.extend({
     },
     { auto: true },
   ],
+  // Chrome's Back button skips every entry of a page that adds history without
+  // a user activation (its history-manipulation intervention) — for an
+  // installed app, Back then closes it. Chrome reports each such marking as a
+  // DevTools issue; any test that triggers one fails (src/router.js).
+  skippedHistory: [
+    async ({ page }, use) => {
+      const marked = [];
+      const watch = async (p) => {
+        const cdp = await p.context().newCDPSession(p);
+        cdp.on("Audits.issueAdded", ({ issue }) => {
+          if (issue.details?.genericIssueDetails?.errorType === "NavigationEntryMarkedSkippable")
+            marked.push(p.url());
+        });
+        await cdp.send("Audits.enable");
+      };
+      await watch(page);
+      page.context().on("page", (p) => watch(p).catch(() => {}));
+      await use(marked);
+      expect(marked, "history entries Chrome's Back button would skip").toEqual([]);
+    },
+    { auto: true },
+  ],
 });
 
 /** Open the app on an empty library. */

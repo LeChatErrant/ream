@@ -283,7 +283,11 @@ one concern:
 - `src/reading.js` — derived reading state (percentages, ordinals, titles)
 - `src/dom.js` — element builder, icons, cover cache, element refs, touch gestures
 - `src/sheets.js` — action sheet + confirm / name / suggest prompts
-- `src/router.js` — routing + the overlay/Back history stack
+- `src/router.js` — routing + the overlay/Back history stack: history is kept
+  exactly as deep as the screen (one entry per level up to the library, one
+  per open sheet), so the phone's Back always goes one level up, and an entry
+  is only ever added on a tap — Chrome's Back button skips the whole app once
+  a page adds history without one
 - `src/import.js` — `.epub` parsing, import/grouping, dev-seed
 - `src/epub.js` — opens an EPUB so that a broken file fails (with a reason)
   instead of leaving epub.js waiting forever
@@ -308,7 +312,7 @@ one concern:
   maths, `sample-pdf`: the Settings preview's PDF, `backup`: what a backup
   holds and how it is laid back, `zip`: the backup file's ZIP, `cloud`: the
   Drive / Dropbox APIs, `features`:
-  the beta switches)
+  the beta switches, `route-chain`: each screen's structural parent and depth)
 - `src/style.css` — app chrome (top bar, drawer, landing) — the phone design
 - `src/wide.css` — tablet / desktop layer on top of it (min-width queries only)
 - `src/reader-theme.css` — the dark reading theme injected into each chapter
