@@ -1,7 +1,8 @@
 // -------------------------------------------------------------------------
 // Reference books for the reading comparison (info page) — a fixed,
-// curated set of well-known novels with approximate word counts, spanning
-// short to very long so some comparison always lands somewhere legible
+// curated set of well-known books with approximate word counts, spanning a
+// novella to the longest series and doorstops (the Bible, Proust, The Wheel
+// of Time) so even a whole library's total lands somewhere legible
 // ("< 0.1×" to a four-digit multiple). Word counts are widely-cited
 // approximations, not exact — this is a fun comparison, not a citation.
 // -------------------------------------------------------------------------
@@ -41,6 +42,30 @@ export const COMPARISON_BOOKS = [
     words: 470000,
     part: "all 3 books",
     short: "Lord of the Rings trilogy",
+  },
+  { title: "War and Peace", author: "Leo Tolstoy", words: 587000 },
+  { title: "The Bible", author: "King James Version", words: 783000 },
+  {
+    title: "Harry Potter",
+    author: "J. K. Rowling",
+    words: 1084000,
+    part: "all 7 books",
+    short: "Harry Potter series",
+  },
+  { title: "In Search of Lost Time", author: "Marcel Proust", words: 1267000 },
+  {
+    title: "A Song of Ice and Fire",
+    author: "George R. R. Martin",
+    words: 1770000,
+    part: "books 1–5",
+    short: "A Song of Ice and Fire",
+  },
+  {
+    title: "The Wheel of Time",
+    author: "Robert Jordan & Brandon Sanderson",
+    words: 4410000,
+    part: "all 14 books",
+    short: "The Wheel of Time",
   },
 ];
 

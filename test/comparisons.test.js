@@ -26,10 +26,15 @@ describe("bestComparison", () => {
   it("picks the closest reference on a log scale", () => {
     expect(bestComparison(95000).ref.title).toBe("The Hobbit");
   });
-  it("measures very long reads against The Lord of the Rings, the biggest reference", () => {
-    const best = bestComparison(1_700_000);
-    expect(best.ref.title).toBe("The Lord of the Rings");
-    expect(formatMultiplier(best.ratio)).toBe("3.6×");
+  it("has big references for big totals — the Bible and beyond", () => {
+    expect(bestComparison(800_000).ref.title).toBe("The Bible");
+    const best = bestComparison(10_000_000);
+    expect(best.ref.title).toBe("The Wheel of Time");
+    expect(formatMultiplier(best.ratio)).toBe("2.3×");
+  });
+  it("lists references shortest to longest", () => {
+    const words = COMPARISON_BOOKS.map((r) => r.words);
+    expect(words).toEqual([...words].sort((a, b) => a - b));
   });
   it("returns null when there is nothing worth comparing", () => {
     expect(bestComparison(0)).toBe(null);
