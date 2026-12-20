@@ -32,7 +32,7 @@ export const COMPARISON_BOOKS = [
   {
     title: "A Game of Thrones",
     author: "George R. R. Martin",
-    words: 284000,
+    words: 298000,
     part: "book 1",
     short: "A Game of Thrones",
   },
@@ -64,7 +64,7 @@ export const COMPARISON_BOOKS = [
     title: "The Wheel of Time",
     author: "Robert Jordan & Brandon Sanderson",
     words: 4410000,
-    part: "all 14 books",
+    part: "14 books + New Spring",
     short: "The Wheel of Time",
   },
 ];
