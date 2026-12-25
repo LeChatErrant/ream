@@ -2509,7 +2509,7 @@ html { -webkit-tap-highlight-color: transparent; }
 }
 .soulsea__meta { flex: none; font: 400 12px var(--font-ui); color: var(--text-dim); white-space: nowrap; }
 .soulsea__chev { flex: none; display: inline-flex; align-self: center; color: var(--text-dimmest); transition: transform 0.18s ease; }
-.soulsea__row--open .soulsea__chev { transform: rotate(90deg); }
+.soulsea__row--open .soulsea__chev, .soulsea__row--opening .soulsea__chev { transform: rotate(90deg); }
 /* An opened item: its own card (see above), a firmer edge, its title row tinted. */
 .soulsea__row--open { background: var(--row-current); border-color: var(--border-2f); }
 .soulsea__row--open > .soulsea__row-head { background: var(--pill); }

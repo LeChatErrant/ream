@@ -192,6 +192,8 @@ const HOW = { destroyed: "Destroyed", given: "Given away", consumed: "Consumed",
 let root = null;
 let live = null; // the chapter on screen: { num }
 const expanded = new Set();
+const opening = new Set(); // rows tapped open, their text still being read
+let greet = false; // the Spell's greeting fades in, once per opening of the panel
 
 export const soulSeaOpen = () => !!root && !root.hidden;
 
@@ -204,14 +206,32 @@ export function openSoulSea(point) {
     document.body.append(root);
   }
   root.hidden = false;
-  render();
+  greet = true;
+  // The greeting sits on top: the panel waits for its text (a moment, the first
+  // time only) rather than draw without it and then push everything down.
+  const spell = recentSpell();
+  const got = spell && load([spell]);
+  if (got instanceof Promise) {
+    root.replaceChildren(header(contextLine()));
+    got.then(() => soulSeaOpen() && live === point && render());
+  } else render();
   armOverlay(() => {
     root.hidden = true;
     root.replaceChildren();
     // Each opening starts fresh: everything folded, at the top.
     expanded.clear();
-    focused = null;
+    opening.clear();
   });
+}
+
+const contextLine = () => (live.num ? `${data.character} · Chapter ${live.num}` : null);
+// Everything before the chapter on screen (and no further than what's mapped).
+const lastChapter = () => Math.min(live.num - 1, data.reviewedThrough);
+// What the Spell itself had to say of late (its greeting, 2977).
+function recentSpell() {
+  if (!live.num) return null;
+  const last = lastChapter();
+  return data.events.filter((e) => e.type === "spell" && e.at[0] > last - RECENT && e.at[0] <= last).at(-1);
 }
 
 // A quick look over the page, not a level deeper: closed with an ✕ at the top
@@ -285,11 +305,10 @@ function coreStat(x) {
 
 function render() {
   if (!live.num) {
-    root.replaceChildren(header(null), h("p", { class: "soulsea__note" }, "Open a chapter first."));
+    root.replaceChildren(header(contextLine()), h("p", { class: "soulsea__note" }, "Open a chapter first."));
     return;
   }
-  // Everything before the chapter on screen (and no further than what's mapped).
-  const last = Math.min(live.num - 1, data.reviewedThrough);
+  const last = lastChapter();
   const st = stateAt(last);
   current = st;
   const items = Object.values(st);
@@ -299,8 +318,7 @@ function render() {
   const keepScroll = scroller?.scrollTop || 0;
   const body = h("div", { class: "soulsea__body" });
 
-  // What the Spell itself had to say of late (its greeting, 2977), in its own words.
-  const spell = data.events.filter((e) => e.type === "spell" && e.at[0] >= recentFrom && e.at[0] <= last).at(-1);
+  const spell = recentSpell();
   if (spell) body.append(announcement(spell));
 
   // What changed over the last few chapters, latest first.
@@ -312,16 +330,18 @@ function render() {
     ["Recently evolved", recent.filter((e) => e.type === "become").map((e) => chip(st[e.to], "evolve", `${nameOf(st[e.id])} → ${nameOf(st[e.to])}`))],
     ["Recently lost", recent.filter((e) => e.type === "lose" && !st[e.id].held).map((e) => chip(st[e.id], "lose", "− " + nameOf(st[e.id])))],
   ];
-  // The True Name is a stat, but gaining or losing it is news like any other.
-  const named = trueNameChange(last);
-  if (named) {
-    const c = chip(st["true-name"], named.gained ? "gain" : "lose", `${named.gained ? "+" : "−"} True Name: ${named.name}`);
-    groups[named.gained ? 0 : 2][1].unshift(c);
+  // The True Name and the Master are stats, but gaining or losing one is news like any other.
+  const news = {};
+  for (const id of ["master", "true-name"]) {
+    const n = (news[id] = statChange(id, last));
+    if (!n) continue;
+    const text = `${n.gained ? "+" : "−"} ${data.entries[id].label}: ${n.name}`;
+    groups[n.gained ? 0 : 2][1].unshift(chip(st[id], n.gained ? "gain" : "lose", text));
   }
   for (const [label, chips] of groups)
     if (chips.length) body.append(h("h3", { class: "soulsea__h" }, label), h("div", { class: "soulsea__changes" }, chips));
 
-  const STAT_ORDER = ["true-name", "rank", "class", "core", "fragments"];
+  const STAT_ORDER = ["true-name", "rank", "class", "core", "fragments", "master"];
   const stats = items.filter((x) => x.kind === "stat" && x.held).sort((a, b) => STAT_ORDER.indexOf(a.id) - STAT_ORDER.indexOf(b.id));
   if (stats.length)
     body.append(
@@ -331,7 +351,7 @@ function render() {
         stats.map((x) => {
           const [k, v] =
             x.id === "core" ? coreStat(x) : x.id === "fragments" ? fragmentStat(x) : [data.entries[x.id].label, x.value];
-          const isNew = x.id === "true-name" && named?.gained;
+          const isNew = news[x.id]?.gained;
           return h(
             "div",
             { class: "soulsea__stat", dataset: { id: x.id } },
@@ -369,31 +389,47 @@ function render() {
   if (live.num > data.reviewedThrough)
     body.append(h("p", { class: "soulsea__note" }, `The Soul Sea is mapped up to chapter ${data.reviewedThrough} so far.`));
 
-  root.replaceChildren(header(`${data.character} · Chapter ${live.num}`), body);
+  root.replaceChildren(header(contextLine()), body);
   body.scrollTop = keepScroll;
 }
 
 // A "Recently …" chip → open that item (inside "No longer held" if it's gone) and bring it into view.
-let focused = null; // the item a chip asked for, until its sheet has loaded
 function focusItem(x) {
-  if (!x.held) expanded.add("#gone");
-  expanded.add(x.id);
-  focused = x.id;
-  render();
-  scrollToFocused();
-}
-function scrollToFocused() {
-  const body = root?.querySelector(".soulsea__body");
-  const row = focused && root.querySelector(`:is(.soulsea__row, .soulsea__stat)[data-id="${focused}"]`);
-  if (row && body) body.scrollTo({ top: row.offsetTop - 12, behavior: "smooth" });
+  whenRead(x, () => {
+    if (!x.held) expanded.add("#gone");
+    expanded.add(x.id);
+    render();
+    const body = root.querySelector(".soulsea__body");
+    const row = body.querySelector(`:is(.soulsea__row, .soulsea__stat)[data-id="${x.id}"]`);
+    if (row) body.scrollTo({ top: row.offsetTop - 12, behavior: "smooth" });
+  });
 }
 
-/** The True Name gained or lost over the last few chapters: { name, gained }, or null. */
-function trueNameChange(last) {
+// An item opens in one go, whole: its text is read from the epub first (a moment,
+// the first time), never an empty row that then grows. Meanwhile its chevron turns,
+// so the tap is answered; a second tap calls it off.
+function whenRead(x, open) {
+  const got = load(textsOf(x));
+  if (got instanceof Map) return open();
+  opening.add(x.id);
+  markOpening(x.id, true);
+  got.then(() => {
+    if (opening.delete(x.id)) open();
+  });
+}
+const markOpening = (id, on) => root.querySelector(`.soulsea__row[data-id="${id}"]`)?.classList.toggle("soulsea__row--opening", on);
+function toggleItem(x) {
+  if (opening.delete(x.id)) markOpening(x.id, false);
+  else if (expanded.has(x.id)) toggle(x.id);
+  else whenRead(x, () => toggle(x.id));
+}
+
+/** A True Name or Master gained or lost over the last few chapters: { name, gained }, or null. */
+function statChange(id, last) {
   let name = null;
   let change = null;
   for (const e of data.events) {
-    if (e.id !== "true-name" || e.type !== "set" || e.at[0] > last) continue;
+    if (e.id !== id || e.type !== "set" || e.at[0] > last) continue;
     const now = e.value === "—" ? null : e.value;
     if (now !== name && e.at[0] >= recentFrom) change = { name: now || name, gained: !!now };
     name = now;
@@ -410,8 +446,10 @@ function announcement(e) {
   };
   const got = load([e]);
   if (got instanceof Map) draw(got);
-  // Fades in the first time only, not on every redraw (opening an item).
-  else got.then((texts) => (box.classList.add("soulsea__spell--in"), draw(texts)));
+  else got.then(draw);
+  // Fades in each time the panel opens, not on every redraw (opening an item).
+  if (greet) box.classList.add("soulsea__spell--in");
+  greet = false;
   return box;
 }
 
@@ -422,20 +460,20 @@ const RECENT = 15;
 let recentFrom = 0; // the first chapter that counts as recent
 let current = {}; // id → item, in the state being drawn
 const stateOf = (id) => current[id];
-const toggle = (key) => ((focused = null), expanded.has(key) ? expanded.delete(key) : expanded.add(key), render());
+const toggle = (key) => (expanded.has(key) ? expanded.delete(key) : expanded.add(key), render());
 
 function row(x, gone) {
   const open = expanded.has(x.id);
   const isNew = !gone && x.since >= recentFrom;
   const head = h(
     "button",
-    { class: "soulsea__row-head", "aria-expanded": String(open), onclick: () => toggle(x.id) },
+    { class: "soulsea__row-head", "aria-expanded": String(open), onclick: () => toggleItem(x) },
     h("span", { class: "soulsea__name" + (x.name ? "" : " soulsea__name--label") }, nameOf(x)),
     isNew ? h("span", { class: "soulsea__new" }, "New") : null,
     gone ? h("span", { class: "soulsea__meta" }, HOW[x.how] || "Lost") : null,
     h("span", { class: "soulsea__chev" }, svg(ICON.chevron))
   );
-  const out = h("div", { class: "soulsea__row" + (gone ? " soulsea__row--gone" : "") + (open ? " soulsea__row--open" : ""), dataset: { id: x.id } }, head);
+  const out = h("div", { class: "soulsea__row" + (gone ? " soulsea__row--gone" : "") + (open ? " soulsea__row--open" : opening.has(x.id) ? " soulsea__row--opening" : ""), dataset: { id: x.id } }, head);
   if (!open) return out;
 
   const detail = h("div", { class: "soulsea__detail" });
@@ -602,7 +640,6 @@ function whenLoaded(evs, draw) {
   const box = h("div", { class: "soulsea__loadbox" });
   const done = (texts) => {
     box.replaceChildren(draw(texts));
-    if (focused && box.closest(`.soulsea__row[data-id="${focused}"]`)) scrollToFocused();
   };
   const got = load(evs);
   if (got instanceof Map) done(got);
@@ -613,4 +650,6 @@ function whenLoaded(evs, draw) {
   return box;
 }
 
-const sheet = (e, x) => whenLoaded([e, ...(x.told ? [x.told] : []), ...Object.values(toldFor(x))], (texts) => buildSheet(e, texts, x));
+/** The passages an item's sheet is made of. */
+const textsOf = (x) => [x.sheet, x.told, ...Object.values(toldFor(x))].filter(Boolean);
+const sheet = (e, x) => whenLoaded(textsOf(x), (texts) => buildSheet(e, texts, x));

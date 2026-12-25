@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import {
   test,
   expect,
@@ -11,6 +12,12 @@ import {
   leaveReader,
   openDrawer,
 } from "./helpers.js";
+import { GREETING } from "./fixtures/make.mjs";
+import { textKey } from "../src/lib/proof-key.js";
+
+const soulSea = JSON.parse(
+  readFileSync(new URL("../src/soul-sea/shadow-slave.json", import.meta.url), "utf8")
+);
 
 const scroller = (page) => page.locator("#viewer .epub-container");
 const scrollFraction = (page) =>
@@ -145,6 +152,105 @@ test.describe("reader", () => {
     await openAt(2993);
     await expect(chip).toHaveCount(0);
     await expect(stat).toContainText("Lost from Light");
+  });
+
+  test("the Spell's greeting fades in every time the Soul Sea opens", async ({ page }) => {
+    // The timeline knows the greeting by fingerprint only: point it at the fixture's words.
+    const spell = soulSea.events.find((e) => e.type === "spell");
+    await page.route("**/*.js", async (route) => {
+      const response = await route.fetch();
+      let body = await response.text();
+      spell.paras.forEach((r, i) => (body = body.replaceAll(r.fp, textKey(GREETING[i]))));
+      await route.fulfill({ response, body });
+    });
+    await openApp(page);
+    await importBook(page, "shadow-slave-greeting.epub", "Shadow Slave");
+    await startReading(page, "Shadow Slave");
+    await step(page, 1);
+    await expect(chapterTitle(page)).toContainText("2978");
+    await page.evaluate(() => {
+      window.__fades = 0;
+      document.addEventListener(
+        "animationstart",
+        (e) => (window.__fades += e.animationName === "soulsea-spell")
+      );
+    });
+    const panel = page.locator(".soulsea");
+    const fades = () => page.evaluate(() => window.__fades);
+    for (const n of [1, 2, 3]) {
+      await page.locator("#btn-soulsea").click();
+      await expect(panel.locator(".soulsea__spell")).toHaveText(GREETING.join(""));
+      await expect.poll(fades).toBe(n);
+      // Opening an item redraws the panel: the greeting stays put.
+      await panel.locator(".soulsea__row-head").first().click();
+      await expect(panel.locator(".soulsea__row--open")).toHaveCount(1);
+      await page.waitForTimeout(200);
+      expect(await fades()).toBe(n);
+      await panel.getByRole("button", { name: "Close" }).click();
+      await expect(panel).toBeHidden();
+    }
+  });
+
+  test("a Soul Sea item opens whole the first time, never empty and then growing", async ({ page }) => {
+    await openApp(page);
+    await importBook(page, "shadow-slave-late.epub", "Shadow Slave");
+    await startReading(page, "Shadow Slave");
+    await expect(chapterTitle(page)).toContainText("3157");
+    await page.locator("#btn-soulsea").click();
+    const panel = page.locator(".soulsea");
+    await expect(panel).toBeVisible();
+    // Every state an opened row is drawn in: with its sheet, or still without.
+    await page.evaluate(() => {
+      window.__empty = 0;
+      new MutationObserver(() => {
+        const rows = [...document.querySelectorAll(".soulsea__row--open")];
+        window.__empty += rows.filter((r) => !r.querySelector(".soulsea__sheet")).length;
+      }).observe(document.querySelector(".soulsea"), { childList: true, subtree: true });
+    });
+    const first = panel.locator(".soulsea__row").first();
+    await first.locator(".soulsea__row-head").click();
+    await expect(first.locator(".soulsea__sheet")).toBeVisible();
+    // The same from a "Recently …" chip, which also scrolls to the item.
+    await panel.locator(".soulsea__change").first().click();
+    await expect(panel.locator(".soulsea__row--open")).toHaveCount(2);
+    await expect(panel.locator(".soulsea__row--open").last()).toBeInViewport();
+    expect(await page.evaluate(() => window.__empty)).toBe(0);
+    // A second tap folds it again.
+    await first.locator(".soulsea__row-head").click();
+    await expect(panel.locator(".soulsea__row--open")).toHaveCount(1);
+  });
+
+  test("the Soul Sea says who holds the Shadow Bond, once the story does", async ({ page }) => {
+    await openApp(page);
+    await importBook(page, "shadow-slave-master.epub", "Shadow Slave");
+    await startReading(page, "Shadow Slave");
+    const panel = page.locator(".soulsea");
+    const chip = panel.locator(".soulsea__change", { hasText: "Master:" });
+    const stat = panel.locator('.soulsea__stat[data-id="master"] .soulsea__stat-v');
+    const at = async (n, check) => {
+      await expect(chapterTitle(page)).toContainText(String(n));
+      await page.locator("#btn-soulsea").click();
+      await expect(panel).toBeVisible();
+      await check();
+      await panel.getByRole("button", { name: "Close" }).click();
+    };
+    // No row at all before: an empty one would hint at what's to come.
+    await at(350, () => expect(stat).toHaveCount(0));
+    await step(page, 1);
+    await at(353, async () => {
+      await expect(stat).toHaveText("Changing Star");
+      await expect(chip).toHaveText("+ Master: Changing Star");
+    });
+    await step(page, 1);
+    await at(1593, async () => {
+      await expect(stat).toHaveText("—");
+      await expect(chip).toHaveText("− Master: Changing Star");
+    });
+    await step(page, 1);
+    await at(2981, async () => {
+      await expect(stat).toHaveText("Changing Star");
+      await expect(chip).toHaveText("+ Master: Changing Star");
+    });
   });
 
   test("steps through chapters: end card, next and previous", async ({ page }) => {

@@ -218,6 +218,8 @@ export function makePdf({
   return Buffer.from(out, "latin1");
 }
 
+export const GREETING = ["[A stand-in voice says hello.]", "[And calls the reader by name.]"];
+
 export const FIXTURES_DIR = new URL("../.fixtures/", import.meta.url).pathname;
 export const fixture = (name) => join(FIXTURES_DIR, name);
 
@@ -247,6 +249,30 @@ export async function writeFixtures() {
       title: "Shadow Slave",
       author: "Test Author",
       chapters: [{ title: "Chapter 1593" }, { title: "Chapter 2978" }, { title: "Chapter 2993" }],
+    })
+  );
+  // The Spell's greeting (2977), stand-in words: the test points the timeline at them.
+  w(
+    "shadow-slave-greeting.epub",
+    await makeEpub({
+      title: "Shadow Slave",
+      author: "Test Author",
+      chapters: [
+        {
+          title: "Chapter 2977",
+          body: `<h1>Chapter 2977</h1>${GREETING.map((t) => `<p>${t}</p>`).join("")}`,
+        },
+        { title: "Chapter 2978" },
+      ],
+    })
+  );
+  // Around the Master rune: not yet (350), just bound (353), free (1593), bound again (2981).
+  w(
+    "shadow-slave-master.epub",
+    await makeEpub({
+      title: "Shadow Slave",
+      author: "Test Author",
+      chapters: [350, 353, 1593, 2981].map((n) => ({ title: `Chapter ${n}` })),
     })
   );
   w("ncx-only.epub", await makeEpub({ title: "Old Format", toc: "ncx" }));
