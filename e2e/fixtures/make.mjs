@@ -242,13 +242,13 @@ export async function writeFixtures() {
       chapters: [{ title: "Chapter 3157" }, { title: "Chapter 3161" }],
     })
   );
-  // Around the True Name: just lost (1593), just back (2978), back for a while (2993).
+  // Around the True Name: not yet lost (1589), just lost (1590), just back (2978), back for a while (2993).
   w(
     "shadow-slave-name.epub",
     await makeEpub({
       title: "Shadow Slave",
       author: "Test Author",
-      chapters: [{ title: "Chapter 1593" }, { title: "Chapter 2978" }, { title: "Chapter 2993" }],
+      chapters: [1589, 1590, 2978, 2993].map((n) => ({ title: `Chapter ${n}` })),
     })
   );
   // The Spell's greeting (2977), stand-in words: the test points the timeline at them.
@@ -266,13 +266,13 @@ export async function writeFixtures() {
       ],
     })
   );
-  // Around the Master rune: not yet (350), just bound (353), free (1593), bound again (2981).
+  // Around the Master rune: not yet (350), just bound (353), still bound (1588), free (1589), bound again (2981).
   w(
     "shadow-slave-master.epub",
     await makeEpub({
       title: "Shadow Slave",
       author: "Test Author",
-      chapters: [350, 353, 1593, 2981].map((n) => ({ title: `Chapter ${n}` })),
+      chapters: [350, 353, 1588, 1589, 2981].map((n) => ({ title: `Chapter ${n}` })),
     })
   );
   w("ncx-only.epub", await makeEpub({ title: "Old Format", toc: "ncx" }));

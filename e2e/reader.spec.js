@@ -136,7 +136,12 @@ test.describe("reader", () => {
       await panel.getByRole("button", { name: "Close" }).click();
       await step(page, 1);
     };
-    await openAt(1593);
+    // Gone as soon as the story says so (1589), not at the next rune sheet (1592).
+    await openAt(1589);
+    await expect(chip).toHaveCount(0);
+    await expect(stat).toContainText("Lost from Light");
+    await next();
+    await openAt(1590);
     await expect(chip).toHaveText("− True Name: Lost from Light");
     await expect(stat).not.toContainText("New");
     await next();
@@ -242,7 +247,10 @@ test.describe("reader", () => {
       await expect(chip).toHaveText("+ Master: Changing Star");
     });
     await step(page, 1);
-    await at(1593, async () => {
+    await at(1588, () => expect(stat).toHaveText("Changing Star"));
+    await step(page, 1);
+    // Free as soon as an order no longer binds him (1588), not at the next rune sheet (1592).
+    await at(1589, async () => {
       await expect(stat).toHaveText("—");
       await expect(chip).toHaveText("− Master: Changing Star");
     });

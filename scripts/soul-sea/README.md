@@ -66,7 +66,7 @@ Events, anchored at `"chapter:paragraph"` (paragraph index as in `text.json`):
 | `name` + `value` | the item gets its name |
 | `lose` + `how` | stops holding it (`destroyed`, `given`, `consumed`, `freed`, `lent`…) |
 | `become` + `to` + `name` (+ `rename`) | turns into another entry (Echo → Shadow, Attribute evolution); `rename: true` = the same creature under a new name (Ravenous Fiend → Shadow Fiend), keeping its Rank / Class |
-| `set` + `value` | a stat (True Name, Rank, Core) |
+| `set` + `value` (+ `words`) | a stat (True Name, Rank, Core, Master); when the story takes one away in prose, before the runes print `—`, `words` quotes the few words that say so (the True Name, 1589:45) |
 | `runes` (+ `to`, `drop`) | the rune sheet: rune lines in that paragraph range; `drop` = labels earlier sheets printed that this one no longer has (Nightmare's counters, 1367) |
 | `source` + `value` | where it came from: the creature slain, the giver (“Obtained from”) |
 | `fact` + `label` + `value` | a Rank / Class / Tier / Type (or Shadow Dance’s Mastery Level and Relics) the book states in prose (\"now a Transcendent Devil\"); shown until a newer rune sheet prints that line itself (one only repeating older lines doesn’t undo it) |

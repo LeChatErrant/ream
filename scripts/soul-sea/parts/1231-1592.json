@@ -640,11 +640,6 @@
       "how": "lost"
     },
     {
-      "at": "1582:39",
-      "gain": "shadow-incarnation",
-      "label": "his Transformation Ability"
-    },
-    {
       "at": "1583:23",
       "set": "rank",
       "value": "Transcendent"
@@ -656,9 +651,21 @@
       "name": "Onyx Shell"
     },
     {
-      "at": "1589:44",
+      "at": "1588:42",
       "lose": "fated",
       "how": "stolen"
+    },
+    {
+      "at": "1588:51",
+      "set": "master",
+      "value": "—",
+      "words": "The connection between him and Nephis was gone"
+    },
+    {
+      "at": "1589:45",
+      "set": "true-name",
+      "value": "—",
+      "words": "he had lost his True Name"
     },
     {
       "at": "1589:47",
@@ -674,11 +681,6 @@
       "at": "1592:7",
       "gain": "handy-bracelet",
       "label": "the black bracelet"
-    },
-    {
-      "at": "1592:21",
-      "set": "true-name",
-      "value": "—"
     },
     {
       "at": "1592:24",
@@ -734,14 +736,9 @@
       "to": "1592:56"
     },
     {
-      "at": "1592:57",
-      "set": "master",
-      "value": "—"
-    },
-    {
       "at": "1592:58",
-      "name": "shadow-incarnation",
-      "value": "Shadow Incarnation"
+      "gain": "shadow-incarnation",
+      "name": "Shadow Incarnation"
     },
     {
       "at": "1592:58",

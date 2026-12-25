@@ -120,7 +120,9 @@ for (const e of tl.events) {
   if (t == null) { errors.push(`${e.at}: no such paragraph`); continue }
   if (!tl.entries[id]) errors.push(`${e.at}: unknown entry "${id}"`)
   if (e.to && !tl.entries[e.to] && !/^\d+:\d+$/.test(e.to)) errors.push(`${e.at}: unknown entry "${e.to}"`)
-  for (const k of (e.fact ? ['value'] : ['label', 'value']).concat(e.gain || e.become ? ['name'] : []))
+  // A True Name or Master lost in prose ("—" is what the runes print later): `words` say so instead.
+  if (e.words && !(e.set && e.value === '—')) errors.push(`${e.at}: "words" go with a stat set to "—"`)
+  for (const k of (e.words ? ['words'] : e.fact ? ['value'] : ['label', 'value']).concat(e.gain || e.become ? ['name'] : []))
     if (typeof e[k] === 'string' && !has(t, e[k])) errors.push(`${e.at}: "${e[k]}" is not in the paragraph`)
   const out = { ...e, at, ref: ref(at) }
   if (e.runes || e.history || e.told || e.spell) {
