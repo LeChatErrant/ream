@@ -74,7 +74,9 @@ Everything runs locally in the browser — no book ever leaves your device.
     ("Reading session · 21:04 → 21:12 · 8 min"), its fields to the second,
     its time by clock hour, its raw JSON — with a **Copy JSON** button (`src/devstats.js`). Sessions are
     logged (each day's row keeps their start, end and time read) from
-    Dec 4, 2026 on
+    Dec 4, 2026 on; from Dec 25, 2026 also their chapters, words, re-reading
+    and what the time not counted was, and when each chapter and book was
+    finished. A deleted book's stats keep its title
   - **Storage** — no settings. First the **Backup** card: a shield that says
     where things stand — amber when a backup is due: none yet, a book that
     isn't in any full backup ("“Long Road” isn't in any backup"), 20

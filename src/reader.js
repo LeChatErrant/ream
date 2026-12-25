@@ -47,7 +47,7 @@ import {
   chromeChapter, chromeScrolled, isAway,
 } from "./readbar.js";
 import { keepAwake, releaseWakeLock } from "./device.js";
-import { noteActivity, endSession, creditProgress, setChapterFresh } from "./stats.js";
+import { noteActivity, endSession, creditProgress, setChapter, noteBookFinished } from "./stats.js";
 import { ensureWordCount, hasCurrentWordCount } from "./lib/wordcount.js";
 
 // A saved reading spot (an epub.js CFI) counts the chapter's elements and
@@ -84,7 +84,9 @@ let resumeChipEl = null;
 let resumeChipHref = null;
 let resumeChipTargetPct = null; // the % the chip points to; once reading passes it the chip retires
 // Where the current chapter first appeared, so we can measure how far the reader
-// scrolled from there (see MIN_SCROLL_PCT) before crediting any progress.
+// scrolled from there (see MIN_SCROLL_PCT) before crediting any progress — and,
+// for the stats, whether it's a re-read: finished before, and not just reopened
+// at its end. `seen`: how far that re-read has got (%).
 let chapterEntryBaseline = { href: null, pct: 0 };
 // True while a resume is still settling the scroll onto the saved spot. epub.js
 // fires `relocated` for the transient positions it passes through on the way
@@ -133,7 +135,7 @@ export function destroyRendition() {
   hideResumeChip();
   if (picked) setPicked(null);
   releaseWakeLock();
-  endSession();
+  endSession("left");
   unmountReaderPrefs();
   if (rendition) {
     teardown(rendition);
@@ -296,10 +298,21 @@ function saveReadingLocation(location) {
     // merely opening a chapter (or a short, one-screen one) never self-completes
     // and never arms the resume chip. A chapter already in progress keeps
     // updating regardless.
-    if (chapterEntryBaseline.href !== href) chapterEntryBaseline = { href, pct: rawPct ?? 0 };
-    const scrolled = rawPct == null ? 0 : rawPct - chapterEntryBaseline.pct;
     const cur = chapters[href];
-    setChapterFresh(!cur?.done);
+    if (chapterEntryBaseline.href !== href) {
+      const pct = rawPct ?? 0;
+      const reread = !!cur?.done && pct < CHAPTER_DONE_PCT;
+      // Opened at its top, the first screen is part of what's read.
+      chapterEntryBaseline = { href, pct, reread, seen: scrollTop < 200 ? 0 : pct };
+    }
+    const scrolled = rawPct == null ? 0 : rawPct - chapterEntryBaseline.pct;
+    const { reread, seen } = chapterEntryBaseline;
+    setChapter({ href, label: (chapterLabelFor(href) || "").trim() || href, reread });
+    if (reread && scrolled >= MIN_SCROLL_PCT && rawPct > seen) {
+      const end = rawPct >= CHAPTER_DONE_PCT;
+      creditProgress(lib, href, seen, rawPct, end);
+      chapterEntryBaseline.seen = end ? 100 : rawPct;
+    }
     const started = (cur && (cur.pct || 0) > 0) || scrolled >= MIN_SCROLL_PCT;
     if (started) {
       const base = cur || { pct: 0, cfi: null, done: false };
@@ -307,9 +320,9 @@ function saveReadingLocation(location) {
       const advanced = rawPct != null && rawPct >= (base.pct || 0);
       const done = base.done || (pct >= CHAPTER_DONE_PCT && scrolled >= MIN_SCROLL_PCT);
       // Reading stats: the words of the stretch just read (stats.js).
-      // A chapter already done credits nothing more (its end was credited
-      // whole when it became done), and its time doesn't measure your pace.
-      creditProgress(lib, href, base.done ? 100 : base.pct, pct, done && !base.done);
+      // A chapter already done credits nothing more: its end was credited
+      // whole when it became done, and a re-read is credited above.
+      if (!reread) creditProgress(lib, href, base.done ? 100 : base.pct, pct, done && !base.done);
       chapters[href] = {
         pct,
         cfi: advanced && location.start.cfi ? location.start.cfi : base.cfi || location.start.cfi || null,
@@ -330,6 +343,7 @@ function saveReadingLocation(location) {
   const readableHrefs = readableChapters(lib.chapters || []).map((e) => baseHref(e.href));
   const nDone = readableHrefs.filter((h) => chapters[h]?.done).length;
   const finished = prev?.finished || (total > 0 && nDone >= total);
+  if (finished && !prev?.finished) noteBookFinished(lib.id);
 
   const rec = {
     bookId: lib.id,
@@ -417,6 +431,7 @@ export async function renderReader(lib, startHref = null, atHref = null) {
   hideResumeChip();
   restoreActive = false; // never carry a settling-restore flag across books
   chapterEntryBaseline = { href: null, pct: 0 };
+  setChapter(null);
   updateChapterTitle(null);
   el.topTitle.textContent = displayTitle(lib);
   document.title = displayTitle(lib);

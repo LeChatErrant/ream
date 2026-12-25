@@ -6,7 +6,7 @@
 // volume sheet raised by long-pressing a volume row.
 // =========================================================================
 import { el, h, svg, ICON, coverNode, coverUrlFor, progressBar, attachLongPress, attachOrderDrag } from "./dom.js";
-import { progressMap, ui, bookById, seriesById, deleteBook, removeFromSeries, markBookRead, clearProgress } from "./state.js";
+import { progressMap, ui, bookById, seriesById, deleteBook, nameInStats, removeFromSeries, markBookRead, clearProgress } from "./state.js";
 import { dbPut } from "./db.js";
 import { stripVolume } from "./lib/text.js";
 import { chapterCount } from "./lib/chapters.js";
@@ -466,6 +466,7 @@ async function confirmDeleteSeries(s) {
     "Delete"
   );
   if (!ok) return;
+  await nameInStats(vols);
   for (const b of vols) await deleteBook(b.id);
   go({ route: "library" });
 }

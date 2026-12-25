@@ -21,7 +21,7 @@ const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 // What each stored field means (src/stats.js).
 const FIELDS = [
   ["ms", "time read", formatExact],
-  ["paceMs", "time on unfinished chapters (pace)", formatExact],
+  ["paceMs", "time on chapters read for the first time (pace)", formatExact],
   ["words", "words credited", (v) => (v || 0).toLocaleString("en-US", { maximumFractionDigits: 1 })],
   ["chapters", "chapters finished", String],
   ["sessions", "sittings of a minute or more", String],
@@ -31,7 +31,10 @@ const FIELDS = [
 const kv = (k, v) => h("div", { class: "info-trow" }, h("span", { class: "info-trow__k" }, k), h("span", { class: "info-trow__v" }, v));
 const titleOf = (id) => {
   const b = bookById(id);
-  return b ? displayTitle(b) : `deleted book (${id})`;
+  if (b) return displayTitle(b);
+  const was = statRows(new Set([id])).find((r) => r.book)?.book;
+  if (!was) return `deleted book (${id})`;
+  return `${was.title}${was.volume ? ` · vol. ${was.volume}` : ""} (deleted)`;
 };
 const ago = (ts) => `${formatExact(Date.now() - ts)} ago`;
 // "10:54" — a moment's local clock time, to the minute.
@@ -47,7 +50,22 @@ const minutes = (ms) => (ms < 60000 ? "under a minute" : formatDuration(ms));
 function sessionLine(e) {
   const away = e.to - e.from - e.ms;
   const text = `Reading session · ${hm(e.from)} → ${hm(e.to)} · ${minutes(e.ms)}${away >= 60000 ? ` (${formatDuration(away)} away)` : ""}`;
-  return h("div", { class: "st-dev__entry" }, text);
+  return h("div", { class: "st-dev__entry" }, text, sessionDetail(e));
+}
+// What a session read, and what the time not counted was: "Chapter 12 →
+// Chapter 14 · 3,204 words · 5 min paused · 2 min out of Ream (3×)".
+function sessionDetail(e) {
+  const span = (ms, what) => (ms >= 1000 ? `${ms < 60000 ? `${Math.round(ms / 1000)} s` : formatDuration(ms)} ${what}` : "");
+  const n = (v) => Math.round(v).toLocaleString("en-US");
+  const parts = [
+    e.first && (e.first === e.last ? e.first : `${e.first} → ${e.last}`),
+    e.words && `${n(e.words)} words`,
+    span(e.reread, `re-reading${e.rereadWords ? ` (${n(e.rereadWords)} words)` : ""}`),
+    span(e.pause, "paused"),
+    span(e.out, `out of Ream (${e.outs}×)`),
+    span(e.left, "elsewhere in Ream"),
+  ].filter(Boolean);
+  return parts.length ? h("div", { class: "st-dev__what" }, parts.join(" · ")) : null;
 }
 
 function trackerTable() {
@@ -59,7 +77,7 @@ function trackerTable() {
     const left = t.idleGap - (Date.now() - t.paused.last);
     table.append(kv("Last session", `${session(t.paused)} · left ${ago(t.paused.last)} · ${left > 0 ? `resumes if reopened within ${formatExact(left)}` : "over"}`));
   }
-  table.append(kv("Chapter on screen", t.fresh ? "unfinished — its time counts for the pace" : "finished — its time doesn't count for the pace"));
+  table.append(kv("Chapter on screen", t.reread ? "a re-read — its time doesn't count for the pace" : "a first read — its time counts for the pace"));
   table.append(kv("Unsaved rows", String(t.unsaved)));
   return table;
 }
@@ -68,7 +86,7 @@ function trackerTable() {
 // logged session.
 function rawJson(r) {
   const lines = Object.entries(r).map(([k, v]) =>
-    k === "log" && Array.isArray(v) ? ` "log": [\n${v.map((e) => "  " + JSON.stringify(e)).join(",\n")}\n ]` : ` ${JSON.stringify(k)}: ${JSON.stringify(v)}`
+    (k === "log" || k === "finished") && Array.isArray(v) ? ` "${k}": [\n${v.map((e) => "  " + JSON.stringify(e)).join(",\n")}\n ]` : ` ${JSON.stringify(k)}: ${JSON.stringify(v)}`
   );
   return `{\n${lines.join(",\n")}\n}`;
 }
@@ -82,6 +100,8 @@ function rowDetail(r) {
       : h("p", { class: "st-note" }, "No sessions logged for this day (logged from Dec 4, 2026 on).");
   const table = h("div", { class: "info-table st-table" });
   for (const [k, what, fmt] of FIELDS) table.append(kv(`${k} · ${what}`, r[k] == null ? "—" : fmt(r[k])));
+  if (r.finished) table.append(kv("finished · chapters whose end was reached", r.finished.map((f) => `${hm(f.at)} ${f.ch}${f.again ? " (again)" : ""}`).join(" · ")));
+  if (r.bookFinished) table.append(kv("bookFinished · the whole book", hm(r.bookFinished)));
   if (r.bf) table.append(kv("bf · backfilled", "yes — made from progress at a set pace, not timed"));
   const hours = (r.hours || []).map((ms, i) => [i, ms]).filter(([, ms]) => ms > 0);
   const sum = hours.reduce((n, [, ms]) => n + ms, 0);

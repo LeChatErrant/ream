@@ -102,7 +102,8 @@ const SUMS = ["ms", "paceMs", "words", "chapters", "sessions"];
  * The row to store: what's `stored` now plus what this window timed since it
  * last read or wrote the row (`mine` − `base`). Two windows of the app each
  * hold their own copy of today's row; written whole, the last one to save would
- * erase the other's reading. Logged sessions are told apart by their start.
+ * erase the other's reading. Logged sessions are told apart by their start;
+ * finished chapters are only ever added.
  */
 export function mergeRow(stored, mine, base, logMax = Infinity) {
   if (!stored) return structuredClone(mine);
@@ -119,10 +120,15 @@ export function mergeRow(stored, mine, base, logMax = Infinity) {
     const before = new Map((base?.log || []).map((e) => [e.from, e]));
     const log = new Map((stored.log || []).map((e) => [e.from, { ...e }]));
     for (const e of mine.log || []) {
-      const was = before.get(e.from);
-      if (!was || was.ms !== e.ms || was.to !== e.to) log.set(e.from, { ...e });
+      if (JSON.stringify(before.get(e.from)) !== JSON.stringify(e)) log.set(e.from, { ...e });
     }
     out.log = [...log.values()].sort((a, b) => a.from - b.from).slice(0, logMax);
+  }
+  if (mine.finished || stored.finished) {
+    const all = [...(stored.finished || []), ...(mine.finished || [])];
+    out.finished = [...new Map(all.map((f) => [f.at + f.href, { ...f }])).values()].sort(
+      (a, b) => a.at - b.at
+    );
   }
   return out;
 }

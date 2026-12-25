@@ -280,7 +280,9 @@ test("developer mode: each reading session is logged, in plain words", async ({ 
   await day.locator("summary").click();
   const entry = day.locator(".st-dev__entry");
   await expect(entry).toHaveCount(1);
-  await expect(entry).toHaveText(/^Reading session · \d\d:\d\d → \d\d:\d\d · [45] min$/);
+  await expect(entry).toHaveText(
+    /^Reading session · \d\d:\d\d → \d\d:\d\d · [45] minChapter 1 · [\d,]+ words$/
+  );
   await expect(day.locator(".st-dev__json")).toContainText('"log": [');
 });
 
@@ -683,4 +685,141 @@ test("reading time: a second window adds to the day, it doesn't erase it", async
   await scrollChapter(page, 0.9);
   await setHidden(page, true);
   await expectStored(page, 13 * 60);
+});
+
+// ---- What is kept of each session, chapter and book ---------------------------
+
+const storedRows = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const req = indexedDB.open("webnovel-reader");
+        req.onsuccess = () => {
+          const get = req.result.transaction("stats").objectStore("stats").getAll();
+          get.onsuccess = () => {
+            req.result.close();
+            resolve(get.result);
+          };
+        };
+      })
+  );
+// Read the chapter on screen to its end, a screen every 40 s, staying on the last one too.
+async function readToEnd(page, title) {
+  await expect(chapterTitle(page)).toHaveText(title);
+  await scrollChapter(page, 0);
+  for (let i = 1; i <= 10; i++) {
+    await page.clock.fastForward(40_000);
+    await scrollChapter(page, i / 10);
+    await page.waitForTimeout(120); // epub.js reports a position a moment after the scroll
+  }
+  await page.clock.fastForward(40_000);
+}
+
+test("saved: finish dates, words by session, re-reading, a pace over whole chapters", async ({
+  page,
+  allowedErrors,
+}) => {
+  allowedErrors.push(/Blocked script execution in 'about:srcdoc'/);
+  await page.clock.install();
+  await page.clock.resume();
+  await openApp(page);
+  await importBook(page, "ncx-only.epub", "Old Format");
+  await startReading(page, "Old Format");
+  await expect // counted: the words credited are the book's own
+    .poll(() =>
+      page.evaluate(
+        () =>
+          new Promise((resolve) => {
+            const req = indexedDB.open("webnovel-reader");
+            req.onsuccess = () => {
+              const get = req.result.transaction("books").objectStore("books").getAll();
+              get.onsuccess = () => {
+                req.result.close();
+                resolve(!!get.result[0]?.chapterWords);
+              };
+            };
+          })
+      )
+    )
+    .toBe(true);
+  for (const n of [1, 2, 3]) {
+    await readToEnd(page, `Chapter ${n}`);
+    if (n < 3) await page.locator("#btn-next").evaluate((b) => b.click());
+  }
+  await setHidden(page, true);
+  await expect.poll(async () => (await storedRows(page))[0]?.finished?.length).toBe(3);
+  const [first] = await storedRows(page);
+  expect(first.finished.map((f) => f.ch)).toEqual(["Chapter 1", "Chapter 2", "Chapter 3"]);
+  expect(first.finished.every((f) => f.at > 0 && !f.again)).toBe(true);
+  expect(first.bookFinished).toBe(first.finished[2].at);
+  // The last screen of each chapter is in the pace: all the time was first reading.
+  expect(first.paceMs).toBe(first.ms);
+  expect(first.log).toHaveLength(1);
+  expect(first.log[0]).toMatchObject({ first: "Chapter 1", last: "Chapter 3" });
+  expect(first.log[0].words).toBeCloseTo(first.words, 3);
+  expect(first.log[0].reread).toBeUndefined();
+
+  // Back to a finished chapter: its time and words are a re-read's.
+  await setHidden(page, false);
+  await page.locator("#btn-prev").evaluate((b) => b.click());
+  await readToEnd(page, "Chapter 2");
+  await setHidden(page, true);
+  await expect.poll(async () => (await storedRows(page))[0].finished.length).toBe(4);
+  const [again] = await storedRows(page);
+  expect(again.finished[3]).toMatchObject({ ch: "Chapter 2", again: 1 });
+  expect(again).toMatchObject({ words: first.words, chapters: 3, bookFinished: first.bookFinished });
+  const s = again.log[0];
+  expect(s.last).toBe("Chapter 2");
+  expect(s.reread).toBeGreaterThan(400_000);
+  expect(again.ms - again.paceMs).toBe(s.reread);
+  expect(Math.round(s.rereadWords)).toBe(Math.round(first.words / 3));
+});
+
+test("saved: what a session's uncounted time was", async ({ page, allowedErrors }) => {
+  await readLongRoad(page, allowedErrors);
+  const read = async (s, f) => {
+    await page.clock.fastForward(s * 1000);
+    await scrollChapter(page, f);
+  };
+  await read(60, 0.1);
+  await read(300, 0.2); // looked up: a minute counted, four paused
+  for (let i = 0; i < 2; i++) {
+    await setHidden(page, true);
+    await page.clock.fastForward(50_000);
+    await setHidden(page, false);
+    await read(60, 0.3 + i / 10);
+  }
+  await leaveReader(page);
+  await page.clock.fastForward(30_000);
+  await startReading(page, "Long Road");
+  await scrollChapter(page, 0.5);
+  await read(60, 0.6);
+  await setHidden(page, true);
+  await expect.poll(async () => (await storedRows(page))[0]?.log[0]?.left).toBeGreaterThanOrEqual(30_000);
+  const [{ log }] = await storedRows(page);
+  expect(log).toHaveLength(1);
+  const [s] = log;
+  expect(Math.round(s.pause / 60_000)).toBe(4);
+  expect(s.outs).toBe(2);
+  expect(Math.round(s.out / 10_000)).toBe(10);
+  // Nothing unexplained: start to end is what was read plus what wasn't.
+  expect(s.ms + s.pause + s.out + s.left).toBe(s.to - s.from);
+});
+
+test("saved: a deleted book's reading keeps its title", async ({ page }) => {
+  await openApp(page);
+  await importBook(page, "long.epub", "Long Road");
+  await seedReading(page);
+  await page.reload();
+  await longPress(page, tile(page, "Long Road").locator(".tile__cover"));
+  await page
+    .getByRole("button", { name: /^Delete/ })
+    .first()
+    .click();
+  await page.locator("#confirm-sheet").getByRole("button", { name: "Delete" }).click();
+  await expect(tiles(page)).toHaveCount(0);
+  const rows = await storedRows(page);
+  expect(rows).toHaveLength(41);
+  for (const r of rows) expect(r.book.title).toBe("Long Road");
+  expect(rows.reduce((n, r) => n + r.ms, 0)).toBe((40 * 30 + 10) * 60_000);
 });

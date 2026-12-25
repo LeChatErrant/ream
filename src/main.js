@@ -180,11 +180,11 @@ function wireEvents() {
       return;
     }
     flushReadingPosition();
-    endSession();
+    endSession("out");
   });
   window.addEventListener("pagehide", () => {
     flushReadingPosition();
-    endSession();
+    endSession("out");
   });
 }
 

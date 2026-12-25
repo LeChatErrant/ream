@@ -4,7 +4,7 @@
 // opens its info page; tapping a series tile opens the series info page.
 // =========================================================================
 import { el, h, svg, ICON, coverNode, progressBar, attachLongPress } from "./dom.js";
-import { books, series, progressMap, ui, bookById, seriesById, saveUi, deleteBook } from "./state.js";
+import { books, series, progressMap, ui, bookById, seriesById, saveUi, deleteBook, nameInStats } from "./state.js";
 import { normalize, toRoman, stripVolume, longestCommonName } from "./lib/text.js";
 import { chapterCount } from "./lib/chapters.js";
 import { formatAdded } from "./lib/format.js";
@@ -479,6 +479,7 @@ export async function confirmDeleteSelection() {
   const [title, body] = deleteCopy(bs, ss, vols.length);
   const ok = await showConfirmSheet(title, body, "Delete");
   if (!ok) return;
+  await nameInStats(doomed);
   for (const b of doomed) await deleteBook(b.id);
   exitSelection(); // re-renders the library
 }

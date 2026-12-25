@@ -187,4 +187,14 @@ describe("mergeRow (saving a day's row)", () => {
     const log = [1, 2, 3].map((from) => ({ from, to: from, ms: 1 }));
     expect(mergeRow(row(1), row(1, { log }), row(1, { log: [] }), 2).log).toHaveLength(2);
   });
+  it("saves an entry whose words alone changed, and both windows' finished chapters", () => {
+    const e = { from: 1, to: 101, ms: 100 };
+    const f = (at) => ({ at, ch: `Chapter ${at}`, href: `${at}.xhtml` });
+    const was = row(100, { log: [e], finished: [f(1)] });
+    const mine = row(100, { log: [{ ...e, words: 7 }], finished: [f(1), f(9)] });
+    const out = mergeRow(row(100, { log: [e], finished: [f(1), f(5)], bookFinished: 5 }), mine, was);
+    expect(out.log).toEqual([{ ...e, words: 7 }]);
+    expect(out.finished.map((x) => x.at)).toEqual([1, 5, 9]);
+    expect(out.bookFinished).toBe(5);
+  });
 });

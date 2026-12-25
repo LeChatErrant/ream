@@ -8,6 +8,7 @@ import { dbGetAll, dbPut, dbDelete, kvGet, kvSet } from "./db.js";
 import { isFrontMatter, baseHref, CHAPTER_DONE_PCT } from "./lib/chapters.js";
 import { coverUrls } from "./dom.js";
 import { cleanAuthor } from "./lib/text.js";
+import { rememberBooks } from "./stats.js";
 
 // Exported as `let`/`const` so importers get live bindings — a reassignment of
 // `books`/`series`/`ui` here (below) is seen everywhere. Reassignment must stay
@@ -211,13 +212,29 @@ export async function removeFromSeries(id) {
   await dbPut("books", b);
 }
 
+// What names these books, kept on their reading stats, which outlive them.
+// Deleting several at once, call it for all of them first: a series is dissolved
+// — its name gone — before its last volume is deleted.
+export function nameInStats(list) {
+  const named = new Map();
+  for (const b of list) {
+    const s = b.seriesId ? seriesById(b.seriesId) : null;
+    const info = { title: b.overrides?.title?.trim() || b.title, author: b.overrides?.author?.trim() || b.author };
+    if (s) info.series = s.name;
+    if (b.volumeIndex || s) info.volume = b.volumeIndex || s.bookIds.indexOf(b.id) + 1;
+    named.set(b.id, info);
+  }
+  return rememberBooks(named);
+}
+
 // Delete a book everywhere: the stored epub, its reading position and its cached
-// cover URL all go. A series that drops below two volumes is dissolved back into
+// cover URL all go; its reading stats stay, under its name. A series that drops below two volumes is dissolved back into
 // standalone books. Pure data operation — the caller re-renders.
 export async function deleteBook(id) {
   const b = bookById(id);
   if (!b) return;
 
+  await nameInStats([b]);
   await leaveSeries(b);
 
   books = books.filter((x) => x.id !== id);
