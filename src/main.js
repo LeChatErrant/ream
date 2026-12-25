@@ -43,7 +43,7 @@ import { go, closeOverlay, overlayOpen, renderCurrentRoute, startRouter } from "
 import {
   renderLibrary, setLibFilter, exitSelection, isSelecting, confirmGrouping, confirmDeleteSelection, selectAll, openSelectionMenu,
 } from "./library.js";
-import { toggleDrawer, closeDrawer, goChapter, flushReadingPosition, handleReaderKey } from "./reader.js";
+import { toggleDrawer, closeDrawer, goChapter, flushReadingPosition, resumeReading, handleReaderKey } from "./reader.js";
 import { mountReadbar } from "./readbar.js";
 import { importFiles, pickFiles, createBook, forgetPendingPick } from "./import.js";
 import { mountBrandMarks } from "./brand.js";
@@ -167,7 +167,8 @@ function wireEvents() {
 
   // Save the reading position the moment the app is backgrounded — phone lock,
   // app-switch, or tab close. Covers the gap left by the throttled scroll save.
-  // The stats session ends there too (credited up to the last screen).
+  // The stats session ends there too (credited up to the last screen), and
+  // starts again the moment you're back.
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {
       // Back after a while: the Library's "This week" strip and the stats
@@ -175,6 +176,7 @@ function wireEvents() {
       repaintStats();
       // Back to the book: the browser let the wake lock go while hidden.
       keepAwake();
+      resumeReading();
       return;
     }
     flushReadingPosition();

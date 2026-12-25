@@ -12,6 +12,7 @@ import {
   addMonths,
   averageWindow,
   formatExact,
+  mergeRow,
 } from "../src/lib/stats.js";
 
 const at = (y, m, d, hh = 12) => new Date(y, m - 1, d, hh).getTime();
@@ -138,5 +139,52 @@ describe("exact durations (developer mode)", () => {
     expect(formatExact(270_000)).toBe("0:04:30");
     expect(formatExact(6_125_400)).toBe("1:42:05");
     expect(formatExact(100 * 3600_000)).toBe("100:00:00");
+  });
+});
+
+describe("mergeRow (saving a day's row)", () => {
+  const hours = (h, ms) => Array.from({ length: 24 }, (_, i) => (i === h ? ms : 0));
+  const row = (ms, over = {}) => ({
+    id: "d|b",
+    day: "d",
+    bookId: "b",
+    ms,
+    paceMs: ms,
+    words: ms / 10,
+    chapters: 1,
+    sessions: 1,
+    best: ms,
+    hours: hours(9, ms),
+    log: [{ from: 1, to: 1 + ms, ms }],
+    ...over,
+  });
+
+  it("writes the row as it is when nothing is stored, or nobody else wrote", () => {
+    expect(mergeRow(undefined, row(500), row(0))).toEqual(row(500));
+    expect(mergeRow(row(100), row(500), row(100))).toEqual(row(500));
+  });
+  it("adds this window's time to what another one stored meanwhile", () => {
+    // Both read the row at 100; the other window stored 1000, this one timed 50 more.
+    const other = row(1000);
+    const mine = row(150, { log: [...row(100).log, { from: 5000, to: 5050, ms: 50 }] });
+    const out = mergeRow(other, mine, row(100));
+    expect(out).toMatchObject({ ms: 1050, paceMs: 1050, words: 105, chapters: 1, sessions: 1, best: 1000 });
+    expect(out.hours[9]).toBe(1050);
+    expect(out.log).toEqual([...other.log, { from: 5000, to: 5050, ms: 50 }]);
+  });
+  it("starts from nothing when this window never saw the stored row", () => {
+    const out = mergeRow(
+      row(1000),
+      row(50, { log: [{ from: 0, to: 50, ms: 50 }] }),
+      row(0, { words: 0, chapters: 0, sessions: 0, log: undefined })
+    );
+    expect(out).toMatchObject({ ms: 1050, chapters: 2, sessions: 2 });
+    expect(out.log.map((e) => e.from)).toEqual([0, 1]);
+  });
+  it("keeps a row without a log or pace as it was, and caps the log", () => {
+    const old = { id: "d|b", ms: 100, words: 0, chapters: 0, sessions: 1 };
+    expect(mergeRow(old, { ...old, words: 5 }, old)).toEqual({ ...old, words: 5, best: 0 });
+    const log = [1, 2, 3].map((from) => ({ from, to: from, ms: 1 }));
+    expect(mergeRow(row(1), row(1, { log }), row(1, { log: [] }), 2).log).toHaveLength(2);
   });
 });

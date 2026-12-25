@@ -48,8 +48,19 @@ function tx(store, mode, fn) {
 }
 export const dbGetAll = (store) => tx(store, "readonly", (os) => os.getAll());
 export const dbPut = (store, value) => tx(store, "readwrite", (os) => os.put(value));
-// Several puts in one transaction (all or nothing).
-export const dbPutMany = (store, values) => tx(store, "readwrite", (os) => values.forEach((v) => os.put(v)));
+// Read-change-write of several records in one transaction, so a write made
+// meanwhile by another window is seen, not overwritten: `change(key, stored)`
+// (stored: undefined when missing) returns the record to put, or nothing to leave it.
+export const dbUpdateMany = (store, keys, change) =>
+  tx(store, "readwrite", (os) => {
+    for (const key of keys) {
+      const get = os.get(key);
+      get.onsuccess = () => {
+        const next = change(key, get.result);
+        if (next) os.put(next);
+      };
+    }
+  });
 export const dbDelete = (store, key) => tx(store, "readwrite", (os) => os.delete(key));
 export const kvGet = (key) => tx("kv", "readonly", (os) => os.get(key));
 export const kvSet = (key, value) => tx("kv", "readwrite", (os) => os.put(value, key));

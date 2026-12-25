@@ -158,7 +158,8 @@ Everything runs locally in the browser — no book ever leaves your device.
   through and tap bar by bar, each set against your usual (the average of
   your last full weeks or months), the books read in the period and how far
   you got in each, a reading calendar shaded by your own days, and records.
-  Time counts while you scroll or tap and pauses after 3 idle minutes; days
+  Time counts between scrolls and taps, from the moment the book is on screen;
+  a pause of over 3 minutes counts as one (the screen you were on), and days
   turn at 4 AM. Reading from before stats existed (Aug 24 – Nov 24, 2026) was
   backfilled once from your progress (`src/stats.js`, `src/statsview.js`);
   that time is always marked as estimated: striped in the charts and the

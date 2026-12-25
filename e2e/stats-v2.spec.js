@@ -582,3 +582,105 @@ test("the week strips pair each day with last week's", async ({ page }) => {
   await expect(card.locator(".st-strip__ghost")).toHaveCount(7);
   await expect(card.locator(".st-strip__now:not(.is-empty)")).toHaveCount(todayIdx + 1);
 });
+
+// ---- What the clock counts (src/stats.js) -------------------------------------
+
+// The reading time stored, all rows together, in seconds.
+const storedSeconds = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const req = indexedDB.open("webnovel-reader");
+        req.onsuccess = () => {
+          const get = req.result.transaction("stats").objectStore("stats").getAll();
+          get.onsuccess = () => {
+            req.result.close();
+            resolve(Math.round(get.result.reduce((n, r) => n + r.ms, 0) / 1000));
+          };
+        };
+      })
+  );
+// The app going to the background (true) or coming back (false).
+const setHidden = (page, hidden) =>
+  page.evaluate((hidden) => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, hidden);
+// Stored time is within a few real seconds of what was read on the fake clock.
+async function expectStored(page, seconds) {
+  await expect.poll(() => storedSeconds(page)).toBeGreaterThanOrEqual(seconds);
+  expect(await storedSeconds(page)).toBeLessThan(seconds + 20);
+}
+async function readLongRoad(page, allowedErrors) {
+  allowedErrors.push(/Blocked script execution in 'about:srcdoc'/);
+  await page.clock.install();
+  await page.clock.resume();
+  await openApp(page);
+  await importBook(page, "long.epub", "Long Road");
+  await startReading(page, "Long Road");
+  await expect(chapterTitle(page)).toHaveText("Chapter 1");
+  await scrollChapter(page, 0.05);
+}
+
+test("reading time: a long pause still counts the screen you were on", async ({ page, allowedErrors }) => {
+  await readLongRoad(page, allowedErrors);
+  for (let i = 1; i <= 5; i++) {
+    await page.clock.fastForward(240_000);
+    await scrollChapter(page, 0.05 + i / 20);
+  }
+  await setHidden(page, true);
+  await expectStored(page, 5 * 60);
+});
+
+test("reading time: the clock restarts on coming back, not at the first scroll", async ({
+  page,
+  allowedErrors,
+}) => {
+  await readLongRoad(page, allowedErrors);
+  // 30 s read, 20 s in another app, 30 s read before scrolling on — ten times.
+  for (let i = 1; i <= 10; i++) {
+    await page.clock.fastForward(30_000);
+    await setHidden(page, true);
+    await page.clock.fastForward(20_000);
+    await setHidden(page, false);
+    await page.clock.fastForward(30_000);
+    await scrollChapter(page, 0.05 + i / 20);
+  }
+  await setHidden(page, true);
+  await expectStored(page, 10 * 60);
+});
+
+test("reading time: a second window adds to the day, it doesn't erase it", async ({
+  page,
+  context,
+  allowedErrors,
+}) => {
+  await readLongRoad(page, allowedErrors);
+  // The other window opens now, so its copy of the stats has none of what follows.
+  const other = await context.newPage();
+  await other.clock.install();
+  await other.clock.resume();
+  await openApp(other);
+  await expect(tile(other, "Long Road")).toBeVisible();
+  for (let i = 1; i <= 10; i++) {
+    await page.clock.fastForward(60_000);
+    await scrollChapter(page, 0.05 + i / 20);
+  }
+  await setHidden(page, true);
+  await expectStored(page, 10 * 60);
+
+  await startReading(other, "Long Road");
+  await expect(chapterTitle(other)).toHaveText("Chapter 1");
+  await scrollChapter(other, 0.7);
+  await other.clock.fastForward(120_000);
+  await scrollChapter(other, 0.8);
+  await setHidden(other, true);
+  await expectStored(other, 12 * 60);
+
+  // And back in the first one, whose copy hasn't the other's two minutes.
+  await setHidden(page, false);
+  await page.clock.fastForward(60_000);
+  await scrollChapter(page, 0.9);
+  await setHidden(page, true);
+  await expectStored(page, 13 * 60);
+});

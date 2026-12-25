@@ -96,6 +96,37 @@ export function wordsThrough(chapters, idx, from = 0) {
   return w;
 }
 
+// ---- Saving a day's row ----------------------------------------------------
+const SUMS = ["ms", "paceMs", "words", "chapters", "sessions"];
+/**
+ * The row to store: what's `stored` now plus what this window timed since it
+ * last read or wrote the row (`mine` − `base`). Two windows of the app each
+ * hold their own copy of today's row; written whole, the last one to save would
+ * erase the other's reading. Logged sessions are told apart by their start.
+ */
+export function mergeRow(stored, mine, base, logMax = Infinity) {
+  if (!stored) return structuredClone(mine);
+  const out = { ...structuredClone(stored), ...structuredClone(mine) };
+  for (const k of SUMS)
+    if (mine[k] != null || stored[k] != null) out[k] = (stored[k] || 0) + (mine[k] || 0) - (base?.[k] || 0);
+  out.best = Math.max(stored.best || 0, mine.best || 0);
+  if (mine.hours || stored.hours)
+    out.hours = Array.from(
+      { length: 24 },
+      (_, i) => (stored.hours?.[i] || 0) + (mine.hours?.[i] || 0) - (base?.hours?.[i] || 0)
+    );
+  if (mine.log || stored.log) {
+    const before = new Map((base?.log || []).map((e) => [e.from, e]));
+    const log = new Map((stored.log || []).map((e) => [e.from, { ...e }]));
+    for (const e of mine.log || []) {
+      const was = before.get(e.from);
+      if (!was || was.ms !== e.ms || was.to !== e.to) log.set(e.from, { ...e });
+    }
+    out.log = [...log.values()].sort((a, b) => a.from - b.from).slice(0, logMax);
+  }
+  return out;
+}
+
 // ---- Averages (stats v2) ---------------------------------------------------
 // An average is a RATE: time over every calendar day of a window, days not
 // read included. Per week and per month are the same rate in bigger units, so

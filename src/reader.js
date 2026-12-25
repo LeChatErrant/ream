@@ -98,6 +98,11 @@ let restoreActive = false;
 // leaves the reader route.
 export const setCurrentBook = (b) => { currentBook = b; };
 export const hasRendition = () => !!rendition;
+// Back in the app with a book open: you're reading again from now, not from the
+// first scroll.
+export function resumeReading() {
+  if (rendition && document.getElementById("app").dataset.route === "reader") noteActivity(currentBook?.id);
+}
 // In place of the text when the book can't be opened: what happened, and the
 // way back to the library.
 function showReaderError(err) {

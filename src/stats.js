@@ -2,10 +2,12 @@
 // Reading stats — the tracker and the data behind the stats screens.
 //
 // While the reader is open, every scroll / tap is "activity". Time between two
-// activities counts as reading when the gap is short (IDLE_GAP); a longer gap
-// means the phone was put down, so it counts nothing and the next activity
-// starts a new session — unless it's the same book within IDLE_GAP of leaving
-// (a lock, a glance at a notification): that resumes the session. Words are
+// activities counts as reading when the gap is short (IDLE_GAP). After a longer
+// one there's no telling when you looked up, so it counts as the one screen you
+// were on (SCREEN_CREDIT), as does the last screen before leaving. Coming back
+// to the open book restarts the clock at once, not at the first scroll — and
+// within IDLE_GAP of leaving (a lock, a glance at a notification) it resumes
+// the same session, the time away not counted. Words are
 // credited as a chapter's progress rises (its share of the chapter's own word
 // count), once per chapter, so a jump never counts and neither does "Mark as
 // read". Days turn at 4 AM (lib/stats.js readingDay). Everything lands in one
@@ -18,17 +20,21 @@
 // session stays one entry; one running past 4 AM goes on in the next day's
 // row). Rows from before Dec 4, 2026 have none.
 //
+// Ream can be open twice (the installed app and a browser tab), each with its
+// own copy of these rows: a save adds what this one timed to what's stored
+// (lib/stats.js mergeRow), never writes its copy over the other's.
+//
 // Reading from Aug 24 to Nov 24, 2026 (before tracking) was backfilled once
 // as rows flagged `bf: 1` — generated from progress at a set pace, so they
 // never feed the measured pace.
 // =========================================================================
-import { dbGetAll, dbPutMany } from "./db.js";
+import { dbGetAll, dbUpdateMany } from "./db.js";
 import { readableChapters, baseHref } from "./lib/chapters.js";
-import { readingDay } from "./lib/stats.js";
+import { readingDay, mergeRow } from "./lib/stats.js";
 import { hasCurrentWordCount } from "./lib/wordcount.js";
 
 const IDLE_GAP = 3 * 60 * 1000; // longer than any screen takes to read
-const TAIL_CREDIT = 60 * 1000; // the last screen before leaving, at most
+const SCREEN_CREDIT = 60 * 1000; // the screen you were on when you left or looked up, at most
 const SESSION_MIN = 60 * 1000; // a session counts once it lasts a minute
 const SAVE_DELAY = 20 * 1000;
 const LOG_MAX = 200; // sessions logged per row, at most
@@ -37,8 +43,9 @@ const MIN_PACE_MS = 20 * 60 * 1000; // tracked time needed to trust a pace
 
 const rows = new Map(); // id → row
 const dirty = new Set();
+const base = new Map(); // dirty row's id → the row as last read or saved
 let saveTimer = 0;
-let live = null; // the session being timed: { bookId, start, last, ms, counted, entry, entryRow }
+let live = null; // the session being timed: { bookId, start, last, ms, counted, entryFrom, entryRow }
 let paused = null; // the session just left, resumable for IDLE_GAP
 let fresh = true; // the chapter on screen isn't finished yet (see setChapterFresh)
 
@@ -55,11 +62,13 @@ function rowFor(bookId, day) {
     r = { id, day, bookId, ms: 0, paceMs: 0, words: 0, chapters: 0, sessions: 0, best: 0, hours: new Array(24).fill(0) };
     rows.set(id, r);
   }
+  if (!dirty.has(id)) base.set(id, structuredClone(r));
   dirty.add(id);
   if (!saveTimer) saveTimer = setTimeout(flushStats, SAVE_DELAY);
   return r;
 }
 
+// `now`: the moment the time credited ends.
 function creditTime(ms, now) {
   if (ms <= 0 || !live) return;
   const r = rowFor(live.bookId, readingDay(now));
@@ -76,26 +85,35 @@ function creditTime(ms, now) {
 }
 
 // The session's entry in this row's log: started at the session's first
-// activity — or, carried over into a new reading day, at this stretch.
+// activity — or, carried over into a new reading day, at this stretch. Found by
+// its start: a save replaces the row's log (mergeRow).
 function logSession(r, ms, now) {
-  let e = live.entryRow === r.id ? live.entry : null;
+  let e = live.entryRow === r.id ? r.log?.find((x) => x.from === live.entryFrom) : null;
   if (!e) {
     if (!r.log) r.log = [];
     if (r.log.length >= LOG_MAX) return;
-    e = { from: live.entry || live.start == null ? now - ms : live.start, to: now, ms: 0 };
+    e = { from: live.entryRow || live.start == null ? now - ms : live.start, to: now, ms: 0 };
     r.log.push(e);
-    live.entry = e;
+    live.entryFrom = e.from;
     live.entryRow = r.id;
   }
   e.to = now;
   e.ms += ms;
 }
 
-/** A scroll or tap in the reader: time since the last one was reading. */
+// Credit the time since the last activity: all of it (`most`), or a screen's
+// worth when the gap is too long to have been all reading.
+function creditGap(now, most = IDLE_GAP) {
+  const gap = now - live.last;
+  const ms = Math.min(gap, gap > IDLE_GAP ? SCREEN_CREDIT : most);
+  creditTime(ms, live.last + ms);
+}
+
+/** A scroll or tap in the reader, or coming back to it: time since the last one was reading. */
 export function noteActivity(bookId) {
   if (!bookId || document.hidden) return;
   const now = Date.now();
-  if (live && live.bookId === bookId && now - live.last <= IDLE_GAP) creditTime(now - live.last, now);
+  if (live && live.bookId === bookId) creditGap(now);
   else {
     endSession(false);
     // Back on the same book within a few minutes (a lock, a notification):
@@ -110,8 +128,7 @@ export function noteActivity(bookId) {
 export function endSession(save = true) {
   if (live) {
     const now = Date.now();
-    const gap = now - live.last;
-    if (gap <= IDLE_GAP) creditTime(Math.min(gap, TAIL_CREDIT), now);
+    creditGap(now, SCREEN_CREDIT);
     live.last = now;
     paused = live;
     live = null;
@@ -145,17 +162,28 @@ function chapterWordsFor(book, href) {
   return book.wordCount && n ? book.wordCount / n : 0;
 }
 
-/** Write the rows changed since the last save; resolves once they are stored. */
+/** Add what was timed since the last save to the stored rows; resolves once they are stored. */
 export function flushStats() {
   clearTimeout(saveTimer);
   saveTimer = 0;
-  const out = [];
-  for (const id of dirty) {
+  if (!dirty.size) return Promise.resolve();
+  const was = new Map(); // id → the row as stored before this save
+  return dbUpdateMany("stats", [...dirty], (id, stored) => {
     const r = rows.get(id);
-    if (r) out.push(r);
-  }
-  dirty.clear();
-  return out.length ? dbPutMany("stats", out).catch(() => {}) : Promise.resolve();
+    if (!dirty.has(id) || !r) return null; // an earlier save took it along
+    const next = mergeRow(stored, r, base.get(id), LOG_MAX);
+    was.set(id, stored);
+    rows.set(id, next);
+    dirty.delete(id);
+    base.delete(id);
+    return next;
+  }).catch(() => {
+    // Nothing was written: what these rows add is still to be saved.
+    for (const [id, stored] of was) {
+      base.set(id, stored);
+      dirty.add(id);
+    }
+  });
 }
 
 // ---- Queries ---------------------------------------------------------------
