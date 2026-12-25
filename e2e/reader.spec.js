@@ -113,6 +113,40 @@ test.describe("reader", () => {
     await expect(panel).toContainText("mapped up to chapter 3160");
   });
 
+  test("the Soul Sea announces the True Name lost, then back", async ({ page }) => {
+    await openApp(page);
+    await importBook(page, "shadow-slave-name.epub", "Shadow Slave");
+    await startReading(page, "Shadow Slave");
+    const panel = page.locator(".soulsea");
+    const chip = panel.locator(".soulsea__change", { hasText: "True Name" });
+    const stat = panel.locator('.soulsea__stat[data-id="true-name"]');
+    const openAt = async (n) => {
+      await expect(chapterTitle(page)).toContainText(String(n));
+      await page.locator("#btn-soulsea").click();
+      await expect(panel).toBeVisible();
+    };
+    const next = async () => {
+      await panel.getByRole("button", { name: "Close" }).click();
+      await step(page, 1);
+    };
+    await openAt(1593);
+    await expect(chip).toHaveText("− True Name: Lost from Light");
+    await expect(stat).not.toContainText("New");
+    await next();
+    await openAt(2978);
+    await expect(chip).toHaveText("+ True Name: Lost from Light");
+    await expect(stat).toContainText("New");
+    // The Spell's greeting is the book's own text: a copy without it shows nothing.
+    await expect(panel.locator(".soulsea__spell")).toBeHidden();
+    await chip.click();
+    await expect(stat).toBeInViewport();
+    // Fifteen chapters on, it's no longer news.
+    await next();
+    await openAt(2993);
+    await expect(chip).toHaveCount(0);
+    await expect(stat).toContainText("Lost from Light");
+  });
+
   test("steps through chapters: end card, next and previous", async ({ page }) => {
     await openApp(page);
     await importBook(page, "long.epub", "Long Road");

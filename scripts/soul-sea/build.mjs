@@ -115,7 +115,7 @@ const events = []
 for (const e of tl.events) {
   const at = pos(e.at)
   const t = para(at)
-  const id = e.gain ?? e.lose ?? e.runes ?? e.history ?? e.told ?? e.become ?? e.name ?? e.set ?? e.source ?? e.fact
+  const id = e.gain ?? e.lose ?? e.runes ?? e.history ?? e.told ?? e.spell ?? e.become ?? e.name ?? e.set ?? e.source ?? e.fact
   if (e.fact && !['Rank', 'Class', 'Tier', 'Type', 'Shadow Dance Mastery Level'].includes(e.label) && !/^\w+ Relic$/.test(e.label)) errors.push(`${e.at}: a fact is a Rank, Class, Tier, Type, Mastery Level or Relic`)
   if (t == null) { errors.push(`${e.at}: no such paragraph`); continue }
   if (!tl.entries[id]) errors.push(`${e.at}: unknown entry "${id}"`)
@@ -123,7 +123,7 @@ for (const e of tl.events) {
   for (const k of (e.fact ? ['value'] : ['label', 'value']).concat(e.gain || e.become ? ['name'] : []))
     if (typeof e[k] === 'string' && !has(t, e[k])) errors.push(`${e.at}: "${e[k]}" is not in the paragraph`)
   const out = { ...e, at, ref: ref(at) }
-  if (e.runes || e.history || e.told) {
+  if (e.runes || e.history || e.told || e.spell) {
     const end = e.to ? pos(e.to) : at
     if (end[0] !== at[0] || end[1] < at[1]) errors.push(`${e.at}: bad range to ${e.to}`)
     const ps = []
@@ -142,7 +142,7 @@ for (const e of tl.events) {
     let prevCut = false
     for (let p = at[1]; p <= end[1]; p++) {
       const t = chap[p]
-      if (e.history || e.told) { ps.push(ref([at[0], p])); continue }
+      if (e.history || e.told || e.spell) { ps.push(ref([at[0], p])); continue }
       // The corrected line the book prints right after a cut-off one replaces it.
       // ("Class: Demon..." then "[...Marble Saint is evolving]" is a Spell message, not a correction.)
       if (prevCut && bare(t) && /^\s*\[(…|\.\.\.)/.test(t)) { prevCut = false; continue }
@@ -492,7 +492,7 @@ if (sheetErrors.length) {
   process.exit(1)
 }
 
-const TYPES = ['gain', 'lose', 'become', 'name', 'set', 'runes', 'told', 'source', 'fact']
+const TYPES = ['gain', 'lose', 'become', 'name', 'set', 'runes', 'told', 'spell', 'source', 'fact']
 const app = {
   format: 'ream-soul-sea',
   series: tl.series,
@@ -507,8 +507,8 @@ const app = {
     if ((type === 'gain' || type === 'become') && e.name) o.name = e.name
     if (type === 'become') o.to = e.to
     if (e.sheet) o.sheet = e.sheet
-    // A told passage: whole paragraphs { p, fp, g, ch (when not the event's chapter) }.
-    if (e.told) {
+    // A told passage or the Spell's words: whole paragraphs { p, fp, g, ch (when not the event's chapter) }.
+    if (e.told || e.spell) {
       if (e.names) o.names = e.names
       if (e.for) o.for = e.for
       if (e.list) o.list = e.list

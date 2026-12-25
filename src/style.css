@@ -2434,6 +2434,13 @@ html { -webkit-tap-highlight-color: transparent; }
   text-transform: uppercase;
   color: var(--text-dim);
 }
+/* The Nightmare Spell speaking (its greeting, 2977). */
+.soulsea__spell { padding: 22px 12px 4px; text-align: center; }
+.soulsea__spell--in { animation: soulsea-spell 1.2s ease-out both; }
+.soulsea__spell:empty { display: none; }
+.soulsea__spell p { margin: 0; font: italic 400 16px/1.5 var(--font-serif); color: var(--text-primary); text-wrap: balance; }
+.soulsea__spell p + p { margin-top: 4px; font-size: 14px; color: var(--text-muted); }
+@keyframes soulsea-spell { from { opacity: 0; } }
 .soulsea__h--toggle { appearance: none; border: 0; background: none; padding: 0; cursor: pointer; width: 100%; }
 .soulsea__h--toggle svg { display: block; transition: transform 0.15s; }
 .soulsea__h--toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
@@ -2459,7 +2466,7 @@ html { -webkit-tap-highlight-color: transparent; }
   font: 400 13.5px var(--font-ui);
 }
 .soulsea__stat:first-child { border-top: 0; }
-.soulsea__stat-k { color: var(--text-muted); }
+.soulsea__stat-k { display: inline-flex; align-items: center; gap: 8px; color: var(--text-muted); }
 .soulsea__stat-v { color: var(--text-primary); text-align: right; }
 .soulsea__list { display: flex; flex-direction: column; }
 .soulsea__list:empty { display: none; }
@@ -2551,7 +2558,7 @@ html { -webkit-tap-highlight-color: transparent; }
 .soulsea__when-note { margin: 14px 0 0; font: 400 11.5px var(--font-ui); color: var(--text-dimmest); }
 .soulsea__empty-state { margin: 40px 0 0; font: 300 14.5px/1.6 var(--font-serif); color: var(--text-dim); text-align: center; }
 .soulsea__note { margin: 24px 0 0; font: 400 12.5px var(--font-ui); color: var(--text-dim); text-align: center; }
-@media (prefers-reduced-motion: reduce) { .soulsea { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .soulsea, .soulsea__spell--in { animation: none; } }
 .soulsea__note-text + .soulsea__note-text { margin-top: 6px; }
 .soulsea__told-k { font: 500 10px var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-dimmest); margin-top: 2px; }
 /* Where the book hasn't described something (yet): a quiet line instead of a gap. */

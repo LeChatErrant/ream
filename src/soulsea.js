@@ -299,6 +299,10 @@ function render() {
   const keepScroll = scroller?.scrollTop || 0;
   const body = h("div", { class: "soulsea__body" });
 
+  // What the Spell itself had to say of late (its greeting, 2977), in its own words.
+  const spell = data.events.filter((e) => e.type === "spell" && e.at[0] >= recentFrom && e.at[0] <= last).at(-1);
+  if (spell) body.append(announcement(spell));
+
   // What changed over the last few chapters, latest first.
   const recent = data.events.filter((e) => e.at[0] >= recentFrom && e.at[0] <= last && st[e.id]?.kind !== "stat").reverse();
   const chip = (x, mod, text) => h("button", { class: "soulsea__change soulsea__change--" + mod, onclick: () => focusItem(x) }, text);
@@ -308,6 +312,12 @@ function render() {
     ["Recently evolved", recent.filter((e) => e.type === "become").map((e) => chip(st[e.to], "evolve", `${nameOf(st[e.id])} → ${nameOf(st[e.to])}`))],
     ["Recently lost", recent.filter((e) => e.type === "lose" && !st[e.id].held).map((e) => chip(st[e.id], "lose", "− " + nameOf(st[e.id])))],
   ];
+  // The True Name is a stat, but gaining or losing it is news like any other.
+  const named = trueNameChange(last);
+  if (named) {
+    const c = chip(st["true-name"], named.gained ? "gain" : "lose", `${named.gained ? "+" : "−"} True Name: ${named.name}`);
+    groups[named.gained ? 0 : 2][1].unshift(c);
+  }
   for (const [label, chips] of groups)
     if (chips.length) body.append(h("h3", { class: "soulsea__h" }, label), h("div", { class: "soulsea__changes" }, chips));
 
@@ -321,7 +331,12 @@ function render() {
         stats.map((x) => {
           const [k, v] =
             x.id === "core" ? coreStat(x) : x.id === "fragments" ? fragmentStat(x) : [data.entries[x.id].label, x.value];
-          return h("div", { class: "soulsea__stat" }, h("span", { class: "soulsea__stat-k" }, k), h("span", { class: "soulsea__stat-v" }, v));
+          const isNew = x.id === "true-name" && named?.gained;
+          return h(
+            "div",
+            { class: "soulsea__stat", dataset: { id: x.id } },
+            h("span", { class: "soulsea__stat-k" }, k, isNew ? h("span", { class: "soulsea__new" }, "New") : null),
+            h("span", { class: "soulsea__stat-v" }, v));
         })
       )
     );
@@ -369,8 +384,35 @@ function focusItem(x) {
 }
 function scrollToFocused() {
   const body = root?.querySelector(".soulsea__body");
-  const row = focused && root.querySelector(`.soulsea__row[data-id="${focused}"]`);
+  const row = focused && root.querySelector(`:is(.soulsea__row, .soulsea__stat)[data-id="${focused}"]`);
   if (row && body) body.scrollTo({ top: row.offsetTop - 12, behavior: "smooth" });
+}
+
+/** The True Name gained or lost over the last few chapters: { name, gained }, or null. */
+function trueNameChange(last) {
+  let name = null;
+  let change = null;
+  for (const e of data.events) {
+    if (e.id !== "true-name" || e.type !== "set" || e.at[0] > last) continue;
+    const now = e.value === "—" ? null : e.value;
+    if (now !== name && e.at[0] >= recentFrom) change = { name: now || name, gained: !!now };
+    name = now;
+  }
+  return change;
+}
+
+// The Spell's words, from the reader's own copy — nothing at all when it lacks them.
+function announcement(e) {
+  const box = h("div", { class: "soulsea__spell" });
+  const draw = (texts) => {
+    const ps = e.paras.map((r) => texts.get(refKey(e, r)));
+    if (ps.every((t) => t != null)) box.append(...ps.map((t) => h("p", null, t.trim())));
+  };
+  const got = load([e]);
+  if (got instanceof Map) draw(got);
+  // Fades in the first time only, not on every redraw (opening an item).
+  else got.then((texts) => (box.classList.add("soulsea__spell--in"), draw(texts)));
+  return box;
 }
 
 const nameOf = (x) => x.name || `“${x.label}”`;

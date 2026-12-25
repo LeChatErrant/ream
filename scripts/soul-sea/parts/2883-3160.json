@@ -229,6 +229,11 @@
       "value": "Lost from Light"
     },
     {
+      "at": "2977:36",
+      "to": "2977:37",
+      "spell": "true-name"
+    },
+    {
       "at": "2977:101",
       "gain": "vile",
       "label": "a Shadow"

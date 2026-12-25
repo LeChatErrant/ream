@@ -240,6 +240,15 @@ export async function writeFixtures() {
       chapters: [{ title: "Chapter 3157" }, { title: "Chapter 3161" }],
     })
   );
+  // Around the True Name: just lost (1593), just back (2978), back for a while (2993).
+  w(
+    "shadow-slave-name.epub",
+    await makeEpub({
+      title: "Shadow Slave",
+      author: "Test Author",
+      chapters: [{ title: "Chapter 1593" }, { title: "Chapter 2978" }, { title: "Chapter 2993" }],
+    })
+  );
   w("ncx-only.epub", await makeEpub({ title: "Old Format", toc: "ncx" }));
   w("no-toc.epub", await makeEpub({ title: "No Contents", toc: "none" }));
   w(

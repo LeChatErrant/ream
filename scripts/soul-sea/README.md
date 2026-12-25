@@ -73,6 +73,7 @@ Events, anchored at `"chapter:paragraph"` (paragraph index as in `text.json`):
 | `told` (+ `to`, `names`) | narration describing an item the runes don't (Essence Pearl, Bone Singer): shown when the item has no rune sheet, or one with no description of its own; `names` = `{ "Enchantments": [...] }` it names — added to a rune sheet that lacks that list (the Curse, 2573:49) |
 | `told` + `for` | narration explaining one listed name the runes leave bare (Marble Shell's [Mantle]): shown under that name, in the item's sheet and in those of what it evolves into |
 | `told` + `for` + `list` | a name the story gives in prose only, for an item with no runes (Slayer's [Pure Soul], `"list": "Attributes"`): shown under that list with the passage |
+| `spell` (+ `to`) | the Nightmare Spell's own words about it, shown at the top of the panel for the next 15 chapters (its greeting, 2977) |
 | `history` (+ `to`) | a passage about the item (review page only); `flashback: true` when told out of order |
 
 An item received at the end of a chapter but described only in the next one (a Spell
