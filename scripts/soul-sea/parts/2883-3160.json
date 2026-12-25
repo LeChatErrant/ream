@@ -318,6 +318,11 @@
       "value": "The Curse"
     },
     {
+      "at": "2980:75",
+      "set": "master",
+      "value": "Changing Star"
+    },
+    {
       "at": "3103:45",
       "source": "the-weave",
       "value": "a shadow of Weaver, the Demon of Fate"

@@ -277,6 +277,11 @@
       "runes": "soul-conduit"
     },
     {
+      "at": "351:14",
+      "set": "master",
+      "value": "Nephis"
+    },
+    {
       "at": "352:4",
       "lose": "soul-conduit",
       "how": "lost"
@@ -300,6 +305,11 @@
       "at": "352:62",
       "runes": "shadow-bond",
       "to": "352:63"
+    },
+    {
+      "at": "352:69",
+      "set": "master",
+      "value": "Changing Star"
     },
     {
       "at": "354:33",

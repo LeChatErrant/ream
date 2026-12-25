@@ -734,6 +734,11 @@
       "to": "1592:56"
     },
     {
+      "at": "1592:57",
+      "set": "master",
+      "value": "—"
+    },
+    {
       "at": "1592:58",
       "name": "shadow-incarnation",
       "value": "Shadow Incarnation"

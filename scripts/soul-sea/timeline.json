@@ -13,6 +13,7 @@
     "rank": { "kind": "stat", "label": "Rank" },
     "core": { "kind": "stat", "label": "Core" },
     "class": { "kind": "stat", "label": "Class" },
+    "master": { "kind": "stat", "label": "Master" },
     "temple-slave": { "kind": "aspect" },
     "shadow-slave": { "kind": "aspect" },
     "shadow-bond": { "kind": "ability" },
