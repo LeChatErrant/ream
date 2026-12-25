@@ -32,3 +32,28 @@ describe("Nightmare's counters", () => {
     expect(sheetAt("nightmare", fact.at[0]).f.some(([k]) => k === "Rank")).toBe(true);
   });
 });
+
+describe("The Weave (3105)", () => {
+  it("takes in the six Weaves at once, when the book describes it", () => {
+    const into = data.events.filter((e) => e.type === "become" && e.to === "the-weave");
+    expect(into.map((e) => e.id).sort()).toEqual([
+      "blood-weave",
+      "bone-weave",
+      "flesh-weave",
+      "mind-weave",
+      "soul-weave",
+      "spirit-weave",
+    ]);
+    expect(new Set(into.map((e) => e.at[0]))).toEqual(new Set([3106]));
+  });
+});
+
+describe("Saint's Tyrant sheet (3116)", () => {
+  it("shows the new Class, and explains the new Attribute and Ability", () => {
+    const sh = sheetAt("jade-saint", 3116);
+    expect(value(sh, "Class")).toBe("Tyrant");
+    const names = sh.l.flatMap((l) => l.n);
+    for (const n of ["Princess of the Underworld", "Royal Banner"])
+      expect(names.find((x) => x.n === n)?.d).toBeTruthy();
+  });
+});

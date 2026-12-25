@@ -52,7 +52,7 @@ rest, one chapter range each, with a `seed` (what Sunny holds when the part star
 `node scripts/soul-sea/build.mjs --part parts/<file>.json` checks one part on its own
 (replayed from its seed, its own checkpoints, nothing written); the plain build merges
 everything and reports any seed that disagrees with the parts before it. Mapped
-through ch 2882 (end of volume 11, the latest available).
+through ch 3160 (end of volume 12).
 
 Hand-curated, reviewed through `reviewedThrough`. Holds **no book text** beyond
 item names and short labels, each verified against its cited paragraph — the
@@ -64,12 +64,12 @@ Events, anchored at `"chapter:paragraph"` (paragraph index as in `text.json`):
 | --- | --- |
 | `gain` + `name` or `label` | starts holding it; `label` is a quote for an item not yet named |
 | `name` + `value` | the item gets its name |
-| `lose` + `how` | stops holding it (`destroyed`, `given`, `consumed`…) |
+| `lose` + `how` | stops holding it (`destroyed`, `given`, `consumed`, `freed`, `lent`…) |
 | `become` + `to` + `name` (+ `rename`) | turns into another entry (Echo → Shadow, Attribute evolution); `rename: true` = the same creature under a new name (Ravenous Fiend → Shadow Fiend), keeping its Rank / Class |
 | `set` + `value` | a stat (True Name, Rank, Core) |
 | `runes` (+ `to`, `drop`) | the rune sheet: rune lines in that paragraph range; `drop` = labels earlier sheets printed that this one no longer has (Nightmare's counters, 1367) |
 | `source` + `value` | where it came from: the creature slain, the giver (“Obtained from”) |
-| `fact` + `label` + `value` | a Rank / Class / Tier / Type the book states in prose (\"now a Transcendent Devil\"); shown until a newer rune sheet prints that line itself (one only repeating older lines doesn’t undo it) |
+| `fact` + `label` + `value` | a Rank / Class / Tier / Type (or Shadow Dance’s Mastery Level and Relics) the book states in prose (\"now a Transcendent Devil\"); shown until a newer rune sheet prints that line itself (one only repeating older lines doesn’t undo it) |
 | `told` (+ `to`, `names`) | narration describing an item the runes don't (Essence Pearl, Bone Singer): shown when the item has no rune sheet, or one with no description of its own; `names` = `{ "Enchantments": [...] }` it names — added to a rune sheet that lacks that list (the Curse, 2573:49) |
 | `told` + `for` | narration explaining one listed name the runes leave bare (Marble Shell's [Mantle]): shown under that name, in the item's sheet and in those of what it evolves into |
 | `told` + `for` + `list` | a name the story gives in prose only, for an item with no runes (Slayer's [Pure Soul], `"list": "Attributes"`): shown under that list with the passage |

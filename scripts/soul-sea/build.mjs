@@ -116,7 +116,7 @@ for (const e of tl.events) {
   const at = pos(e.at)
   const t = para(at)
   const id = e.gain ?? e.lose ?? e.runes ?? e.history ?? e.told ?? e.become ?? e.name ?? e.set ?? e.source ?? e.fact
-  if (e.fact && !['Rank', 'Class', 'Tier', 'Type'].includes(e.label)) errors.push(`${e.at}: a fact is a Rank, Class, Tier or Type`)
+  if (e.fact && !['Rank', 'Class', 'Tier', 'Type', 'Shadow Dance Mastery Level'].includes(e.label) && !/^\w+ Relic$/.test(e.label)) errors.push(`${e.at}: a fact is a Rank, Class, Tier, Type, Mastery Level or Relic`)
   if (t == null) { errors.push(`${e.at}: no such paragraph`); continue }
   if (!tl.entries[id]) errors.push(`${e.at}: unknown entry "${id}"`)
   if (e.to && !tl.entries[e.to] && !/^\d+:\d+$/.test(e.to)) errors.push(`${e.at}: unknown entry "${e.to}"`)
@@ -391,7 +391,9 @@ for (const b of runes.blocks) {
   if (who && !/^Sun(ny|less)\b/.test(who)) continue
   if ((tl.notSunny ?? []).includes(`${b.ch}:${b.paras[0]}`)) continue
   for (const f of b.fields.filter((f) => LISTS[f.label])) {
-    const { names, truncated } = listOf(f.value)
+    const { names: listed, truncated } = listOf(f.value)
+    // "[—]": one the Spell leaves unnamed (Slayer, 2980) — nothing to match.
+    const names = listed.filter((n) => key(n))
     const st = stateAt([b.ch, f.p])
     const held = Object.values(st).filter((x) => x.held && x.kind === LISTS[f.label]).map((x) => x.name ?? x.label ?? x.id)
     const missing = names.filter((n) => !held.some((h) => same(h, n)))

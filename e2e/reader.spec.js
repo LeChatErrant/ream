@@ -91,6 +91,28 @@ test.describe("reader", () => {
     await expect(page.locator("#app")).toHaveAttribute("data-route", "reader");
   });
 
+  test("the Soul Sea says how each Shadow left, and where the mapping stops", async ({ page }) => {
+    await openApp(page);
+    await importBook(page, "shadow-slave-late.epub", "Shadow Slave");
+    await startReading(page, "Shadow Slave");
+    await expect(chapterTitle(page)).toContainText("3157");
+    await page.locator("#btn-soulsea").click();
+    const panel = page.locator(".soulsea");
+    await expect(panel).not.toContainText("mapped up to");
+    await panel.getByRole("button", { name: /No longer held/ }).click();
+    const gone = (id) => panel.locator(`.soulsea__row--gone[data-id="${id}"] .soulsea__meta`);
+    await expect(gone("jade-saint")).toHaveText("Set free");
+    await expect(gone("soul-serpent")).toHaveText("Lent");
+    await expect(gone("extraordinary-rock")).toHaveText("Given away");
+    await expect(gone("shadow-chair")).toHaveText("Stolen");
+    await panel.getByRole("button", { name: "Close" }).click();
+    // Past the last mapped chapter, the panel says so.
+    await step(page, 1);
+    await expect(chapterTitle(page)).toContainText("3161");
+    await page.locator("#btn-soulsea").click();
+    await expect(panel).toContainText("mapped up to chapter 3160");
+  });
+
   test("steps through chapters: end card, next and previous", async ({ page }) => {
     await openApp(page);
     await importBook(page, "long.epub", "Long Road");

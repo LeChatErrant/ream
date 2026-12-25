@@ -231,6 +231,15 @@ export async function writeFixtures() {
   );
   // Opens the Soul Sea button (it shows for Shadow Slave only).
   w("shadow-slave.epub", await makeEpub({ title: "Shadow Slave", author: "Test Author" }));
+  // Late chapters: the panel after a Shadow is set free, another lent, a Memory given away.
+  w(
+    "shadow-slave-late.epub",
+    await makeEpub({
+      title: "Shadow Slave",
+      author: "Test Author",
+      chapters: [{ title: "Chapter 3157" }, { title: "Chapter 3161" }],
+    })
+  );
   w("ncx-only.epub", await makeEpub({ title: "Old Format", toc: "ncx" }));
   w("no-toc.epub", await makeEpub({ title: "No Contents", toc: "none" }));
   w(

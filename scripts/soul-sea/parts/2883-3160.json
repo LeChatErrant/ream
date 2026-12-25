@@ -1,0 +1,427 @@
+{
+  "range": [
+    2883,
+    3160
+  ],
+  "seedNote": "Seed = the state at ch 2882: the 2574 seed plus Spirit Weave (2718).",
+  "seed": [
+    {
+      "id": "silver-bell",
+      "kind": "memory",
+      "name": "Silver Bell"
+    },
+    {
+      "id": "extraordinary-rock",
+      "kind": "memory",
+      "name": "Extraordinary Rock"
+    },
+    {
+      "id": "endless-spring",
+      "kind": "memory",
+      "name": "Endless Spring"
+    },
+    {
+      "id": "weavers-mask",
+      "kind": "memory",
+      "name": "Weaver's Mask"
+    },
+    {
+      "id": "shadow-lantern",
+      "kind": "memory",
+      "name": "Shadow Lantern"
+    },
+    {
+      "id": "shadow-chair",
+      "kind": "memory",
+      "name": "Shadow Chair"
+    },
+    {
+      "id": "overpriced-saddle",
+      "kind": "memory",
+      "name": "Overpriced Saddle"
+    },
+    {
+      "id": "weavers-needle",
+      "kind": "memory",
+      "name": "Weaver's Needle"
+    },
+    {
+      "id": "nebulous-mantle",
+      "kind": "memory",
+      "name": "Nebulous Mantle"
+    },
+    {
+      "id": "handy-bracelet",
+      "kind": "memory",
+      "name": "Handy Bracelet"
+    },
+    {
+      "id": "quintessence-pearl",
+      "kind": "memory",
+      "name": "Quintessence Pearl"
+    },
+    {
+      "id": "definitely-not-me",
+      "kind": "memory",
+      "name": "Definitely Not Me"
+    },
+    {
+      "id": "jade-saint",
+      "kind": "shadow",
+      "name": "Jade Saint"
+    },
+    {
+      "id": "soul-serpent",
+      "kind": "shadow",
+      "name": "Soul Serpent"
+    },
+    {
+      "id": "nightmare",
+      "kind": "shadow",
+      "name": "Nightmare"
+    },
+    {
+      "id": "shadow-fiend",
+      "kind": "shadow",
+      "name": "Shadow Fiend"
+    },
+    {
+      "id": "marvelous-mimic",
+      "kind": "shadow",
+      "name": "Marvelous Mimic"
+    },
+    {
+      "id": "shadow-slayer",
+      "kind": "shadow",
+      "name": "Shadow Slayer"
+    },
+    {
+      "id": "lord-of-shadows",
+      "kind": "attribute",
+      "name": "Lord of Shadows"
+    },
+    {
+      "id": "flame-of-divinity",
+      "kind": "attribute",
+      "name": "Flame of Divinity"
+    },
+    {
+      "id": "blood-weave",
+      "kind": "attribute",
+      "name": "Blood Weave"
+    },
+    {
+      "id": "bone-weave",
+      "kind": "attribute",
+      "name": "Bone Weave"
+    },
+    {
+      "id": "flesh-weave",
+      "kind": "attribute",
+      "name": "Flesh Weave"
+    },
+    {
+      "id": "soul-weave",
+      "kind": "attribute",
+      "name": "Soul Weave"
+    },
+    {
+      "id": "mind-weave",
+      "kind": "attribute",
+      "name": "Mind Weave"
+    },
+    {
+      "id": "spirit-weave",
+      "kind": "attribute",
+      "name": "Spirit Weave"
+    },
+    {
+      "id": "jade-shell",
+      "kind": "attribute",
+      "name": "Jade Shell"
+    },
+    {
+      "id": "fateless",
+      "kind": "attribute",
+      "name": "Fateless"
+    },
+    {
+      "id": "curse",
+      "kind": "attribute",
+      "name": "Curse"
+    },
+    {
+      "id": "shadow-slave",
+      "kind": "aspect",
+      "name": "Shadow Slave"
+    },
+    {
+      "id": "shadow-dance",
+      "kind": "legacy",
+      "name": "Shadow Dance"
+    },
+    {
+      "id": "fragment-of-the-shadow-realm",
+      "kind": "relic",
+      "name": "Fragment of the Shadow Realm"
+    },
+    {
+      "id": "shadow-bond",
+      "kind": "ability",
+      "name": "Shadow Bond"
+    },
+    {
+      "id": "shadow-control",
+      "kind": "ability",
+      "name": "Shadow Control"
+    },
+    {
+      "id": "shadow-step",
+      "kind": "ability",
+      "name": "Shadow Step"
+    },
+    {
+      "id": "shadow-manifestation",
+      "kind": "ability",
+      "name": "Shadow Manifestation"
+    },
+    {
+      "id": "shadow-incarnation",
+      "kind": "ability",
+      "name": "Shadow Incarnation"
+    },
+    {
+      "id": "shadow-legion",
+      "kind": "ability",
+      "name": "Shadow Legion"
+    },
+    {
+      "id": "clear-conscience",
+      "kind": "flaw",
+      "name": "Clear Conscience"
+    }
+  ],
+  "checkpointNotes": {
+    "2980:36": {
+      "extra": [
+        "Shadow Slayer"
+      ],
+      "why": "The Spell refuses to name Slayer: she is the [—] of the list (2980:37)."
+    }
+  },
+  "entries": {
+    "vile": {
+      "kind": "shadow"
+    },
+    "the-weave": {
+      "kind": "attribute"
+    }
+  },
+  "events": [
+    {
+      "at": "2977:28",
+      "source": "fated",
+      "value": "the Vile Thieving Bird"
+    },
+    {
+      "at": "2977:36",
+      "set": "true-name",
+      "value": "Lost from Light"
+    },
+    {
+      "at": "2977:101",
+      "gain": "vile",
+      "label": "a Shadow"
+    },
+    {
+      "at": "2978:4",
+      "lose": "fateless",
+      "how": "lost"
+    },
+    {
+      "at": "2978:4",
+      "gain": "fated",
+      "name": "Fated"
+    },
+    {
+      "at": "2978:27",
+      "lose": "handy-bracelet",
+      "how": "stolen"
+    },
+    {
+      "at": "2978:27",
+      "lose": "quintessence-pearl",
+      "how": "stolen"
+    },
+    {
+      "at": "2978:27",
+      "lose": "definitely-not-me",
+      "how": "stolen"
+    },
+    {
+      "at": "2978:27",
+      "lose": "overpriced-saddle",
+      "how": "stolen"
+    },
+    {
+      "at": "2978:28",
+      "lose": "shadow-chair",
+      "how": "stolen"
+    },
+    {
+      "at": "2978:52",
+      "name": "vile",
+      "value": "Vile Spawn"
+    },
+    {
+      "at": "2979:3",
+      "source": "vile",
+      "value": "The Thieving Bird"
+    },
+    {
+      "at": "2979:11",
+      "fact": "vile",
+      "label": "Rank",
+      "value": "Supreme"
+    },
+    {
+      "at": "2979:11",
+      "fact": "vile",
+      "label": "Class",
+      "value": "Devil"
+    },
+    {
+      "at": "2980:36",
+      "name": "vile",
+      "value": "Vile"
+    },
+    {
+      "at": "2980:50",
+      "fact": "shadow-dance",
+      "label": "Shadow Dance Mastery Level",
+      "value": "mastered the fifth"
+    },
+    {
+      "at": "2980:51",
+      "fact": "shadow-dance",
+      "label": "Fifth Relic",
+      "value": "claimed"
+    },
+    {
+      "at": "2980:66",
+      "name": "curse",
+      "value": "The Curse"
+    },
+    {
+      "at": "3103:45",
+      "source": "the-weave",
+      "value": "a shadow of Weaver, the Demon of Fate"
+    },
+    {
+      "at": "3105:80",
+      "become": "blood-weave",
+      "to": "the-weave",
+      "name": "The Weave"
+    },
+    {
+      "at": "3105:80",
+      "become": "bone-weave",
+      "to": "the-weave",
+      "name": "The Weave"
+    },
+    {
+      "at": "3105:80",
+      "become": "flesh-weave",
+      "to": "the-weave",
+      "name": "The Weave"
+    },
+    {
+      "at": "3105:80",
+      "become": "soul-weave",
+      "to": "the-weave",
+      "name": "The Weave"
+    },
+    {
+      "at": "3105:80",
+      "become": "mind-weave",
+      "to": "the-weave",
+      "name": "The Weave"
+    },
+    {
+      "at": "3105:80",
+      "become": "spirit-weave",
+      "to": "the-weave",
+      "name": "The Weave"
+    },
+    {
+      "at": "3111:3",
+      "set": "class",
+      "value": "Terror"
+    },
+    {
+      "at": "3114:8",
+      "set": "core",
+      "value": "six cores"
+    },
+    {
+      "at": "3114:39",
+      "set": "fragments",
+      "value": "0/6000"
+    },
+    {
+      "at": "3114:51",
+      "set": "fragments",
+      "value": "1342/6000"
+    },
+    {
+      "at": "3115:1",
+      "set": "core",
+      "value": "His new Shadow Core"
+    },
+    {
+      "at": "3115:1",
+      "set": "class",
+      "value": "Titan"
+    },
+    {
+      "at": "3116:0",
+      "runes": "jade-saint",
+      "to": "3116:26"
+    },
+    {
+      "at": "3151:61",
+      "lose": "jade-saint",
+      "how": "freed"
+    },
+    {
+      "at": "3153:0",
+      "lose": "nightmare",
+      "how": "freed"
+    },
+    {
+      "at": "3153:0",
+      "lose": "shadow-fiend",
+      "how": "freed"
+    },
+    {
+      "at": "3154:1",
+      "lose": "marvelous-mimic",
+      "how": "freed"
+    },
+    {
+      "at": "3154:18",
+      "lose": "vile",
+      "how": "freed"
+    },
+    {
+      "at": "3154:39",
+      "lose": "soul-serpent",
+      "how": "lent"
+    },
+    {
+      "at": "3156:52",
+      "lose": "extraordinary-rock",
+      "how": "given"
+    }
+  ]
+}

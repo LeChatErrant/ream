@@ -187,7 +187,7 @@ const SECTIONS = [
   ["echo", "Echoes"],
   ["shadow", "Shadows"],
 ];
-const HOW = { destroyed: "Destroyed", given: "Given away", consumed: "Consumed", lost: "Lost", sold: "Sold", stolen: "Stolen", became: "Evolved" };
+const HOW = { destroyed: "Destroyed", given: "Given away", consumed: "Consumed", lost: "Lost", sold: "Sold", stolen: "Stolen", freed: "Set free", lent: "Lent", became: "Evolved" };
 
 let root = null;
 let live = null; // the chapter on screen: { num }
@@ -458,8 +458,8 @@ function buildSheet(e, texts, x) {
   const newRank = "Rank" in stated && sh.f.some(([k, v]) => k === "Rank" && v !== stated.Rank);
   const facts = sh.f
     .filter(([k]) => !(newRank && k === "Fragments"))
-    .map(([k, v]) => [k, k in stated ? stated[k] : v])
-    .concat(Object.entries(stated).filter(([k]) => !sh.f.some(([j]) => j === k)).sort(([a], [b]) => order(a) - order(b)));
+    .map(([k, v]) => [k, k in stated ? cap(stated[k]) : v])
+    .concat(Object.entries(stated).map(([k, v]) => [k, cap(v)]).filter(([k]) => !sh.f.some(([j]) => j === k)).sort(([a], [b]) => order(a) - order(b)));
   if (facts.length)
     box.append(
       h(
